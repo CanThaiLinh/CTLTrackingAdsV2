@@ -5,9 +5,9 @@
 //
 // Cấu trúc:
 //  - binaryTarget  : CTLTrackingAdsV2.xcframework (không có source). SDK KHÔNG phụ thuộc thư viện protobuf:
-//                    app host tự sinh AppNews.pb.swift và tự dựng event.
+//                    app host tự sinh AppInstall.pb.swift và tự dựng event.
 //  - wrapper target: không có code; phụ thuộc vào binaryTarget và swift-protobuf.
-//  - dependency    : swift-protobuf, khai báo để app host có sẵn runtime cho AppNews.pb.swift của chính mình
+//  - dependency    : swift-protobuf, khai báo để app host có sẵn runtime cho AppInstall.pb.swift của chính mình
 //                    (SDK không dùng nó). Nếu app host muốn tự quản lý swift-protobuf thì xoá
 //                    dependency này và dòng `.product(name: "SwiftProtobuf"...)` bên dưới.
 //                    Chỉ khai báo phiên bản TỐI THIỂU (`from:`), app host được dùng bản mới hơn.
@@ -28,8 +28,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "CTLTrackingAdsV2",
-            url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2/releases/download/1.0.1/CTLTrackingAdsV2.xcframework.zip",
-            checksum: "384ee24cc891d535b303aec17185f4e11a3a5e5fdaf357b019d44d93082d5b56"
+            url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2/releases/download/1.1.0/CTLTrackingAdsV2.xcframework.zip",
+            checksum: "d9e64f5c55c27dfca99add028d4e2460d314af45c23188a926f0a3cbf827d825"
         ),
         .target(
             name: "CTLTrackingAdsV2Target",
