@@ -1,13 +1,15 @@
 # CTLTrackingAdsV2 — Hướng dẫn cài đặt
 
 > Dành cho developer của **app sử dụng SDK**. Làm theo thứ tự các mục 1 → 3 là chạy được; mục 4–5 là tham chiếu config và event mẫu.
+>
+> App demo chạy được nằm ở [`Examples/`](Examples): mở `Examples/CTLTrackingAdsDemo.xcodeproj`, chọn simulator rồi Run. Demo dùng chính package SPM ở thư mục gốc repo này (binary tải từ Release) và `swift-protobuf`. File proto và code mẫu cần copy vào app cũng nằm ở đây. SPM không build thư mục `Examples/`.
 
 ## Tổng quan
 
 | | |
 |---|---|
 | **Tên SDK** | **CTLTrackingAdsV2** (`import CTLTrackingAdsV2`) |
-| **Phiên bản hiện tại** | 1.0.1 |
+| **Phiên bản hiện tại** | 1.1.1 |
 | **Dạng phân phối** | `CTLTrackingAdsV2.xcframework` (binary, không có source), qua Swift Package Manager |
 | **Yêu cầu** | Swift, **iOS 17.0+**, Xcode hỗ trợ iOS 17 SDK(có thể giảm minium version). Chỉ iOS (device arm64 + simulator arm64) |
 | **Điểm vào** | `CTLTrackingAds.shared` (một instance duy nhất) |
@@ -22,7 +24,7 @@ Repo SDK: **https://github.com/CanThaiLinh/CTLTrackingAdsV2**
 
 1. Mở project app, chọn `File ▸ Add Package Dependencies…`
 2. Dán `https://github.com/CanThaiLinh/CTLTrackingAdsV2` vào ô tìm kiếm.
-3. **Dependency Rule**: `Up to Next Major Version`, bắt đầu từ `1.0.1`.
+3. **Dependency Rule**: `Up to Next Major Version`, bắt đầu từ `1.1.1`.
 4. `Add Package` → tick product **`CTLTrackingAdsV2`** → chọn target app → `Add Package`.
 5. Kiểm tra: trong code app, `import CTLTrackingAdsV2` biên dịch được.
 
@@ -36,7 +38,7 @@ let package = Package(
     name: "MyApp",
     platforms: [.iOS(.v17)],
     dependencies: [
-        .package(url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2", from: "1.0.1"),
+        .package(url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2", from: "1.1.1"),
     ],
     targets: [
         .target(name: "MyApp", dependencies: [
@@ -48,32 +50,37 @@ let package = Package(
 
 ### Lưu ý khi cài
 
-- SDK **không phụ thuộc thư viện protobuf nào**. Gói SPM có khai báo `swift-protobuf` (từ `1.41.0`) chỉ để app có sẵn runtime cho file `AppNews.pb.swift` được gửi kèm (mục 2.1). Nên thêm `swift-protobuf` **trực tiếp** vào target app để tự quản lý phiên bản.
+- SDK **không phụ thuộc thư viện protobuf nào**. Gói SPM có khai báo `swift-protobuf` (từ `1.41.0`) chỉ để app có sẵn runtime cho file `AppInstall.pb.swift` trong `Examples/` (mục 2.1). Nên thêm `swift-protobuf` **trực tiếp** vào target app để tự quản lý phiên bản.
 
 ---
 
 ## 2. Chuẩn bị app
 
-### 2.1. Thêm các file được gửi kèm
+### 2.1. Thêm các file mẫu
 
-Cùng với hướng dẫn này, bạn nhận **2 file**:
+Lấy **4 file** (3 file code + file proto) trong thư mục [`Examples/`](Examples):
 
 | File | Công dụng |
 |---|---|
-| `AppNews.pb.swift` | Cấu trúc các event (`CTLAdBase`, `CTLLog`), sinh từ `AppNews.proto` của server |
-| `CTLAdBase+TrackingContext.swift` | Hàm `applyCTLContext(_:)`: điền thời điểm add event và thông tin thiết bị do SDK cung cấp vào `CTLAdBase` |
+| `AppInstall.proto` | Hợp đồng dữ liệu với server (`LogBatch` / `DeviceContext` / `TrackingEvent`); chi tiết cách gửi: tài liệu tracking do team data cung cấp |
+| `Demo/Generated/AppInstall.pb.swift` | Code sinh từ `AppInstall.proto` (`CTLLogBatch`, `CTLDeviceContext`, `CTLTrackingEvent`, …) |
+| `Demo/CTLTrackingContext+Proto.swift` | Điền thời điểm add event, mạng, IP và thông tin thiết bị do SDK cung cấp vào `CTLTrackingEvent` / `CTLDeviceContext` (`applyCTLContext(_:)`, `ctlMakeTrackedEvent`); chứa `CTLProtoSchema.version` và `CTLHostIdentity` (user + IDFA của app) |
+| `Demo/CTLBatchBuilder.swift` | Đóng gói một lô event thành body `LogBatch` gửi server; truyền vào `start(with:batchBuilder:)` |
 
 Các bước:
 
-1. Kéo cả 2 file vào project và đảm bảo chúng thuộc **target app**.
-2. Thêm package **`swift-protobuf`** vào target app (`File ▸ Add Package Dependencies…` → `https://github.com/apple/swift-protobuf`, từ `1.41.0` trở lên). Đây là thư viện mà `AppNews.pb.swift` cần để biên dịch.
-3. Kiểm tra: `CTLAdBase()` biên dịch được và `CTLAdBase().applyCTLContext(...)` có sẵn.
+1. Kéo các file `.swift` vào project và đảm bảo chúng thuộc **target app**.
+2. Thêm package **`swift-protobuf`** vào target app (`File ▸ Add Package Dependencies…` → `https://github.com/apple/swift-protobuf`, từ `1.41.0` trở lên). Đây là thư viện mà `AppInstall.pb.swift` cần để biên dịch.
+3. Kiểm tra: `CTLTrackingEvent()` biên dịch được và `CTLBatchBuilderFactory.make` có sẵn.
 
-> Khi server thêm trường mới vào event, bạn sẽ nhận `AppNews.pb.swift` mới: thay file cũ, rồi thêm dòng gán trường mới ở chỗ dựng event. **Không cần cập nhật SDK.**
+> **SDK không biết schema.** Khi server gửi file `.proto` mới: sinh lại `.pb.swift` (`protoc --swift_out=. AppInstall.proto`, cần plugin `protoc-gen-swift` của swift-protobuf), rồi sửa `CTLTrackingContext+Proto.swift`, `CTLBatchBuilder.swift` và các hàm dựng event cho khớp. **Không cần cập nhật SDK.** Nếu đổi không tương thích (đổi số tag/kiểu), tăng `CTLProtoSchema.version`.
 
-### 2.2. `deviceID`: IDFA hoặc IDFV
+### 2.2. `deviceID` (IDFV) và IDFA
 
-SDK không tự đọc định danh nào và không xin quyền ATT: app tự quyết và truyền `deviceID` vào SDK (`config.deviceID` hoặc `setDeviceID(_:)`). Có hai lựa chọn, kéo theo nghĩa vụ khai báo Privacy khác nhau (mục 2.3):
+> Theo `AppInstall.proto`: `device_id` = **IDFV** (SDK: `config.deviceID`), còn **IDFA** là trường riêng `advertising_id` (cùng `limit_ad_tracking`) do **app tự quản lý** trong `CTLHostIdentity` (SDK không đọc, không xin ATT). Không có ATT thì để `advertising_id` rỗng và `limit_ad_tracking = true`. Phần dưới mô tả hai loại định danh và nghĩa vụ khai báo Privacy.
+
+
+SDK không tự đọc định danh nào và không xin quyền ATT: app tự quyết và truyền định danh thiết bị vào SDK (`config.deviceID` hoặc `setDeviceID(_:)`). Có hai lựa chọn, kéo theo nghĩa vụ khai báo Privacy khác nhau (mục 2.3):
 
 | | IDFA | IDFV (`identifierForVendor`) |
 |---|---|---|
@@ -235,7 +242,7 @@ Manifest của SDK: `NSPrivacyTracking = false`, không có tracking domain, kh�
 
 #### e) Dữ liệu do chính app đặt vào event
 
-SDK chỉ khai những gì **SDK tự đưa vào** event và việc gửi nội dung event. Mọi trường **app tự gán** vào `CTLAdBase` (ví dụ `userID`, `campaignID`, `bannerID`, `price`, `referer`, `extra`…) là dữ liệu **app thu thập**: app phải tự khai trong manifest và App Privacy của mình (ví dụ `User ID`, `Advertising Data`, `Browsing History` tuỳ nội dung).
+SDK chỉ khai những gì **SDK tự đưa vào** event và việc gửi nội dung event. Mọi trường **app tự gán** vào event/context (ví dụ `user_id`, `advertising_id`, `campaign_id`, `banner_id`, `price_micros`, `referer`, `extra`…) là dữ liệu **app thu thập**: app phải tự khai trong manifest và App Privacy của mình (ví dụ `User ID`, `Advertising Data`, `Browsing History` tuỳ nội dung).
 
 #### f) Những lỗi hay gặp
 
@@ -263,7 +270,9 @@ struct MyApp: App {
     init() {
         var config = CTLTrackingConfig()          // không truyền url = dùng URL mặc định của SDK
         config.isLoggingEnabled = true            // chỉ bật khi debug
-        CTLTrackingAds.shared.start(with: config)
+        config.schemaVersion = CTLProtoSchema.version              // phiên bản proto của app
+        config.httpHeaders = CTLBatchBuilderFactory.contentType    // Content-Type: application/octet-stream
+        CTLTrackingAds.shared.start(with: config, batchBuilder: CTLBatchBuilderFactory.make)
     }
     var body: some Scene { WindowGroup { ContentView() } }
 }
@@ -276,7 +285,9 @@ func application(_ application: UIApplication,
                  didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?) -> Bool {
     var config = CTLTrackingConfig()
     config.isLoggingEnabled = true
-    CTLTrackingAds.shared.start(with: config)
+    config.schemaVersion = CTLProtoSchema.version
+    config.httpHeaders = CTLBatchBuilderFactory.contentType
+    CTLTrackingAds.shared.start(with: config, batchBuilder: CTLBatchBuilderFactory.make)
     return true
 }
 ```
@@ -284,17 +295,21 @@ func application(_ application: UIApplication,
 ### 3.2. Gửi event
 
 ```swift
+let identity = CTLHostIdentityStore.current       // user/IDFA lúc phát sinh event (chụp TRƯỚC closure)
 CTLTrackingAds.shared.track { context in          // context: thời điểm add + thông tin thiết bị do SDK cung cấp
-    var ad = CTLAdBase()                          // cấu trúc event (AppNews.pb.swift)
-    ad.applyCTLContext(context)                   // điền time + thông tin thiết bị
-    ad.eventID = 2                                // mã event do server quy định
-    ad.itemID = "123"
-    return try ad.serializedData()                // trả về khối byte protobuf đã serialize
+    var event = CTLTrackingEvent()                // cấu trúc event (AppInstall.pb.swift)
+    event.eventID = 3                             // mã event do team data quy định
+    event.logType = 1
+    event.content.postID = "123"
+    // Điền event_uuid + thời gian + mạng + IP, dựng context thiết bị/user, trả về 2 khối byte protobuf đã serialize.
+    return try ctlMakeTrackedEvent(event, context: context, identity: identity)
 }
 ```
 
+Context (thiết bị + user) đi kèm từng event: SDK gom các event có **cùng context** vào một batch và tự tách batch khi context đổi (ví dụ user đăng nhập/đăng xuất).
+
 - Closure chạy **bất đồng bộ** trên queue của SDK: giữ ngắn, **không gọi ngược vào SDK** trong closure.
-- `throw` trong closure, hoặc trả về dữ liệu không phải protobuf hợp lệ → event bị bỏ (có log nếu bật log).
+- `throw` trong closure, hoặc trả về payload/context không phải protobuf hợp lệ → event bị bỏ (có log nếu bật log).
 - Thời điểm add (`context.timestamp`) được ghi ngay lúc gọi `track`, giữ nguyên khi gửi lại hoặc khi app khởi động lại.
 - Mẫu cho từng loại event: mục 5.
 
@@ -387,7 +402,11 @@ config.ipResolution = .localInterface              // không phát sinh request 
 // Log
 config.isLoggingEnabled = true
 
-CTLTrackingAds.shared.start(with: config)
+// Proto + gửi
+config.schemaVersion = CTLProtoSchema.version              // phiên bản proto của app (tăng khi đổi proto không tương thích)
+config.httpHeaders = CTLBatchBuilderFactory.contentType    // server yêu cầu application/octet-stream, không gzip
+
+CTLTrackingAds.shared.start(with: config, batchBuilder: CTLBatchBuilderFactory.make)
 ```
 
 Thứ tự ưu tiên của `ip`: `config.ip` / `setIP(_:)` → IP SDK tự lấy theo `ipResolution`.
@@ -396,210 +415,81 @@ Thứ tự ưu tiên của `ip`: `config.ip` / `setIP(_:)` → IP SDK tự lấy
 
 ## 5. Event mẫu
 
-> **Mã `eventID` và ý nghĩa/giá trị từng trường do server quy định.** Các số trong mẫu chỉ là ví dụ: hãy thay bằng mã thật theo đặc tả của server. Toàn bộ code mẫu nằm ở cuối mục này, có thể copy vào project (tên file gợi ý `CTLSampleEvents.swift`).
+> **Mã `event_id` / `log_type` do team data quy định**. Hai event mở app và resume dùng mã **chính thức** (`log_type = 1`: `event_id = 1` là `app_open`, `event_id = 12` là `resume_app`). Các mã còn lại trong mẫu chỉ là ví dụ: hãy thay bằng mã thật. Toàn bộ code mẫu nằm ở file **`Examples/Demo/CTLSampleEvents.swift`**, có thể copy vào project.
 
 | # | Event | Hàm mẫu | Trường chính | Gửi |
 |---|---|---|---|---|
-| 1 | Mở app | `trackAppOpen(source:)` | `extra` (nguồn mở) | theo trigger thường |
-| 2 | Xem trang / bài viết | `trackPageView(pageID:itemID:categoryID:boxID:referer:)` | `pageID`, `itemID`, `categoryID`, `boxID`, `referer` | thường |
-| 3 | Lật chủ đề / thời gian đọc | `trackFlipTopic(itemID:pageID:durationMs:)` | `itemID`, `pageID`, `dur` | thường |
-| 4 | Xem video | `trackVideoPlay(videoID:videoPlayID:positionSeconds:durationMs:)` | `videoID`, `videoPlayID`, `videoTimeStamp`, `dur` | thường |
-| 5 | Quảng cáo hiển thị | `trackAdImpression(bannerID:campaignID:zoneID:dspID:price:)` | `bannerID`, `campaignID`, `zoneID`, `dspID`, `price`, `adsTimeStamp` | thường |
-| 6 | Quảng cáo nhấn | `trackAdClick(bannerID:campaignID:zoneID:dspID:price:)` | như trên (không có `adsTimeStamp`) | thường |
-| 7 | Lỗi | `trackError(code:message:)` | `error`, `extra` | thường |
-| 8 | Đăng nhập | `trackLogin(userID:)` | `userID` | **gửi ngay** (`isForceSend: true`) |
+| 1 | Mở app (`event_id 1`) | `trackAppOpen(_ values:)` | toàn bộ trong `extra` (xem 5.1, cuối mục này) | **gửi ngay** |
+| 1b | Resume app (`event_id 12`) | `trackResumeApp(_ values:)` | `extra`: `sessionId`, `backgroundDurationMs`, deeplink | thường; **gửi ngay** nếu kèm deeplink |
+| 2 | Xem trang / bài viết | `trackPageView(pageID:postID:categoryID:boxID:referer:)` | `content.*` | thường |
+| 3 | Lật chủ đề / thời gian đọc | `trackFlipTopic(itemID:pageID:durationMs:)` | `content.itemID`, `content.pageID`, `extra["duration_ms"]` | thường |
+| 4 | Xem video | `trackVideoPlay(videoID:videoPlayID:positionMs:durationMs:)` | `video.videoID`, `video.videoPlayID`, `video.videoPositionMs`, `video.duration` | thường |
+| 5 | Quảng cáo hiển thị | `trackAdImpression(requestID:bannerID:campaignID:zoneID:dspID:priceMicros:)` | `ad.*`, `ad.adsTimestampMs` | thường |
+| 6 | Quảng cáo nhấn | `trackAdClick(requestID:bannerID:campaignID:zoneID:dspID:priceMicros:)` | như trên (không có `adsTimestampMs`; cùng `requestID` với impression) | thường |
+| 7 | Lỗi | `trackError(code:message:)` | `video.errorCode`, `extra["message"]` | thường |
+| 8 | Đăng nhập / đăng xuất | `trackLogin(userID:)` | đổi `user_id` trong context | **gửi ngay** (`isForceSend: true`) |
 
 Cách gọi:
 
 ```swift
-CTLSampleEvents.trackAppOpen(source: "push")
-CTLSampleEvents.trackPageView(pageID: "home", itemID: "123", categoryID: "news")
+// app_open / resume_app: không gọi tay, để CTLAppLifecycleTracker gọi (xem 5.1, cuối mục này)
+CTLSampleEvents.trackPageView(pageID: "home", postID: "123", categoryID: "news")
 CTLSampleEvents.trackFlipTopic(itemID: "123", pageID: "2", durationMs: 1000)
-CTLSampleEvents.trackVideoPlay(videoID: "v1", videoPlayID: UUID().uuidString, positionSeconds: 12, durationMs: 95_000)
-CTLSampleEvents.trackAdImpression(bannerID: "b1", campaignID: "c1", zoneID: 10, dspID: "dsp1")
-CTLSampleEvents.trackAdClick(bannerID: "b1", campaignID: "c1", zoneID: 10, dspID: "dsp1")
+CTLSampleEvents.trackVideoPlay(videoID: "v1", videoPlayID: UUID().uuidString, positionMs: 12_000, durationMs: 95_000)
+CTLSampleEvents.trackAdImpression(requestID: "req-1", bannerID: "b1", campaignID: "c1", zoneID: 10, dspID: "dsp1")
+CTLSampleEvents.trackAdClick(requestID: "req-1", bannerID: "b1", campaignID: "c1", zoneID: 10, dspID: "dsp1")
 CTLSampleEvents.trackError(code: 500, message: "timeout")
-CTLSampleEvents.trackLogin(userID: "user-1")            // gửi ngay
+CTLSampleEvents.trackLogin(userID: "user-1")            // đổi user rồi gửi ngay ("" = đăng xuất)
 ```
 
-Các trường thiết bị (`osType`, `osVersion`, `manufacturer`, `deviceModel`, `deviceBuildNumber`, `deviceID`, `carrier`, `appID`, `appVersion`, `language`, `networkStatus`, `ip`) và `time` được `applyCTLContext(_:)` điền tự động từ context của SDK, nên không cần gán trong từng event.
+**Đăng nhập / đăng xuất:** event đã add trước đó giữ `user_id` cũ (SDK lưu context kèm từng event), event mới mang `user_id` mới; SDK tự tách thành 2 batch và gửi nối tiếp ngay (đúng yêu cầu của server: không trộn user trong một batch).
 
-**Gợi ý:** gói các event riêng của app thành một lớp tiện ích như `CTLSampleEvents` (một hàm cho mỗi loại event), thay vì dựng `CTLAdBase` rải rác trong code giao diện.
+Các trường thiết bị (`device_id`, `os_*`, `device_*`, `screen_*`, `language`, `timezone`, …) nằm trong `DeviceContext`; `event_uuid`, `client_time_ms`, `network_status`, `local_ip` được `applyCTLContext(_:)` điền tự động từ context của SDK, nên không cần gán trong từng event. `event_uuid` sinh một lần lúc add và giữ nguyên khi retry; `send_time_ms` do SDK tính lại mỗi lần gửi.
 
-### Toàn bộ code mẫu (`CTLSampleEvents.swift`)
+**Gợi ý:** gói các event riêng của app thành một lớp tiện ích như `CTLSampleEvents` (một hàm cho mỗi loại event), thay vì dựng `CTLTrackingEvent` rải rác trong code giao diện.
+
+### 5.1. Mở app lần đầu, resume app, universal link và deep link
+
+Code mẫu: `Examples/Demo/CTLDeviceIDStore.swift`, `Examples/Demo/CTLAppOpenEvents.swift`, `Examples/Demo/CTLAppLifecycleTracker.swift`, `Examples/Demo/CTLAppEnvironment.swift` và phần "bootstrap" trong `Examples/Demo/CTLDemoViewModel.swift`.
+
+**`deviceID` và mở app lần đầu (Keychain).** Khi app khởi động, gọi `CTLDeviceIDStore.resolve()` một lần:
+
+| Keychain | UserDefaults marker | Kết quả |
+|---|---|---|
+| chưa có `deviceID` | | `isFirstOpen = true`; lấy IDFV (hoặc UUID mới), lưu vào Keychain |
+| đã có | chưa có (vừa cài lại) | `isFirstOpen = false`, `isReinstall = true`; **dùng luôn** giá trị trong Keychain |
+| đã có | đã có | `isFirstOpen = false`, `isReinstall = false` |
+
+`deviceID` trả về được gán cho `config.deviceID` (trường `device_id`) và cũng là `keychainInstallId` trong `extra`. Marker dùng `UserDefaults` nên app cần khai lý do `CA92.1` trong privacy manifest của chính app.
+
+**Khi nào gửi gì** (`CTLAppLifecycleTracker`, thuần logic, có test):
+
+| Tình huống | Event |
+|---|---|
+| Lần `active` đầu tiên sau khi khởi động | `app_open` (kèm deeplink nếu app được mở bằng link) |
+| Quay lại từ background | `resume_app` (kèm `backgroundDurationMs`; kèm deeplink nếu có) |
+| Link đến khi app đang chạy | `resume_app` kèm deeplink, gửi ngay |
+| `inactive ↔ active` (Control Center, cuộc gọi) | không có event |
+
+Link làm app khởi động đến sau scene `active` vài chục ms, nên tracker chờ **400 ms** để gắn link vào đúng `app_open`/`resume_app` (một lần mở app là **một** event có deeplink, không phải hai).
+
+**`extra` của `app_open`** (mọi giá trị là chuỗi vì proto chỉ có `map<string,string>`): `isFirstOpen`, `isReinstall`, `keychainInstallId`, `idfv`, `ifa`, `attStatus` (0 Not Determined, 1 Restricted, 2 Denied, 3 Authorized), `screenScale`, `languages` (nối bằng dấu phẩy, chữ thường), `adservicesToken`, `pasteboardClickId`, và 4 khoá deeplink `hasDeeplink`, `deeplinkUrl`, `parsedClickId`, `targetPath`. `resume_app`: `sessionId`, `keychainInstallId`, `backgroundDurationMs` và 4 khoá deeplink.
+
+**Universal link và deep link.** Cùng một luồng, cùng 4 khoá deeplink; demo thêm khoá `linkType` (`universal_link` / `deep_link`, tài liệu chưa có khoá này, xoá ở `CTLDeepLink.extras(for:)` nếu server không cần). `parsedClickId` bóc từ query `click_id` / `clickid` / `clickId`; `targetPath` lấy từ query `target`, nếu không có thì từ path (custom scheme: `ctldemo://checkout` → `/checkout`).
 
 ```swift
-import CTLTrackingAdsV2
-import Foundation
-import SwiftProtobuf
-
-// CÁC EVENT MẪU cho app host (Install Guide, mục "Event mẫu").
-//
-// - `CTLAdBase` nằm trong `AppNews.pb.swift` (được gửi kèm, SDK không chứa). `applyCTLContext(_:)` nằm trong
-//   `CTLAdBase+TrackingContext.swift` (cũng được gửi kèm).
-// - Mã `eventID` và ý nghĩa/giá trị từng trường do bên SERVER quy định. Các số dưới đây chỉ là VÍ DỤ, hãy thay
-//   bằng mã thật theo đặc tả của server.
-// - Mỗi event có 2 hàm: `make…` (thuần: dựng payload từ context, dễ test) và `track…` (gọi SDK).
-
-/// Mã event ví dụ. THAY bằng mã thật của server.
-enum CTLSampleEventID: Int32 {
-    case appOpen = 1
-    case pageView = 2
-    case flipTopic = 3
-    case videoPlay = 4
-    case adImpression = 5
-    case adClick = 6
-    case error = 7
-    case login = 8
-}
-
-enum CTLSampleEvents {
-
-    // MARK: - Dựng payload dùng chung
-
-    /// Tạo `CTLAdBase`, điền thời gian + thông tin thiết bị từ context, gán `eventID`, rồi cho phép điền trường riêng.
-    private static func build(
-        _ id: CTLSampleEventID,
-        _ context: CTLTrackingContext,
-        _ fill: (inout CTLAdBase) -> Void = { _ in }
-    ) throws -> Data {
-        var ad = CTLAdBase()
-        ad.applyCTLContext(context)     // time, osVersion, deviceModel, deviceID, ip, networkStatus, ...
-        ad.eventID = id.rawValue
-        fill(&ad)
-        return try ad.serializedData()  // SDK nhận về khối byte protobuf đã serialize
-    }
-
-    // MARK: - 1. Mở app (event thường)
-
-    static func makeAppOpen(source: String, _ context: CTLTrackingContext) throws -> Data {
-        try build(.appOpen, context) { $0.extra = source }
-    }
-
-    static func trackAppOpen(source: String = "icon") {
-        CTLTrackingAds.shared.track { try makeAppOpen(source: source, $0) }
-    }
-
-    // MARK: - 2. Xem trang / bài viết
-
-    static func makePageView(
-        pageID: String, itemID: String, categoryID: String? = nil, boxID: String? = nil, referer: String? = nil,
-        _ context: CTLTrackingContext
-    ) throws -> Data {
-        try build(.pageView, context) {
-            $0.pageID = pageID
-            $0.itemID = itemID
-            if let categoryID { $0.categoryID = categoryID }
-            if let boxID { $0.boxID = boxID }
-            if let referer { $0.referer = referer }
-        }
-    }
-
-    static func trackPageView(
-        pageID: String, itemID: String, categoryID: String? = nil, boxID: String? = nil, referer: String? = nil
-    ) {
-        CTLTrackingAds.shared.track {
-            try makePageView(pageID: pageID, itemID: itemID, categoryID: categoryID, boxID: boxID, referer: referer, $0)
-        }
-    }
-
-    // MARK: - 3. Lật chủ đề / thời gian đọc (có dùng `dur`)
-
-    static func makeFlipTopic(itemID: String, pageID: String, durationMs: Int64, _ context: CTLTrackingContext) throws -> Data {
-        try build(.flipTopic, context) {
-            $0.itemID = itemID
-            $0.pageID = pageID
-            $0.dur = durationMs
-        }
-    }
-
-    static func trackFlipTopic(itemID: String, pageID: String, durationMs: Int64) {
-        CTLTrackingAds.shared.track { try makeFlipTopic(itemID: itemID, pageID: pageID, durationMs: durationMs, $0) }
-    }
-
-    // MARK: - 4. Xem video
-
-    static func makeVideoPlay(
-        videoID: String, videoPlayID: String, positionSeconds: Int32, durationMs: Int64, _ context: CTLTrackingContext
-    ) throws -> Data {
-        try build(.videoPlay, context) {
-            $0.videoID = videoID
-            $0.videoPlayID = videoPlayID
-            $0.videoTimeStamp = positionSeconds
-            $0.dur = durationMs
-        }
-    }
-
-    static func trackVideoPlay(videoID: String, videoPlayID: String, positionSeconds: Int32, durationMs: Int64) {
-        CTLTrackingAds.shared.track {
-            try makeVideoPlay(videoID: videoID, videoPlayID: videoPlayID, positionSeconds: positionSeconds, durationMs: durationMs, $0)
-        }
-    }
-
-    // MARK: - 5 & 6. Quảng cáo hiển thị / nhấn
-
-    private static func fillAd(_ ad: inout CTLAdBase, bannerID: String, campaignID: String, zoneID: Int64, dspID: String, price: Int64) {
-        ad.bannerID = bannerID
-        ad.campaignID = campaignID
-        ad.zoneID = zoneID
-        ad.dspID = dspID
-        ad.price = price
-    }
-
-    static func makeAdImpression(
-        bannerID: String, campaignID: String, zoneID: Int64, dspID: String, price: Int64, _ context: CTLTrackingContext
-    ) throws -> Data {
-        try build(.adImpression, context) {
-            fillAd(&$0, bannerID: bannerID, campaignID: campaignID, zoneID: zoneID, dspID: dspID, price: price)
-            $0.adsTimeStamp = context.timestamp     // thời điểm quảng cáo hiển thị
-        }
-    }
-
-    static func makeAdClick(
-        bannerID: String, campaignID: String, zoneID: Int64, dspID: String, price: Int64, _ context: CTLTrackingContext
-    ) throws -> Data {
-        try build(.adClick, context) {
-            fillAd(&$0, bannerID: bannerID, campaignID: campaignID, zoneID: zoneID, dspID: dspID, price: price)
-        }
-    }
-
-    static func trackAdImpression(bannerID: String, campaignID: String, zoneID: Int64, dspID: String, price: Int64 = 0) {
-        CTLTrackingAds.shared.track {
-            try makeAdImpression(bannerID: bannerID, campaignID: campaignID, zoneID: zoneID, dspID: dspID, price: price, $0)
-        }
-    }
-
-    static func trackAdClick(bannerID: String, campaignID: String, zoneID: Int64, dspID: String, price: Int64 = 0) {
-        CTLTrackingAds.shared.track {
-            try makeAdClick(bannerID: bannerID, campaignID: campaignID, zoneID: zoneID, dspID: dspID, price: price, $0)
-        }
-    }
-
-    // MARK: - 7. Lỗi
-
-    static func makeError(code: Int32, message: String, _ context: CTLTrackingContext) throws -> Data {
-        try build(.error, context) {
-            $0.error = code
-            $0.extra = message
-        }
-    }
-
-    static func trackError(code: Int32, message: String) {
-        CTLTrackingAds.shared.track { try makeError(code: code, message: message, $0) }
-    }
-
-    // MARK: - 8. Đăng nhập (event QUAN TRỌNG: gửi ngay bằng isForceSend)
-
-    static func makeLogin(userID: String, _ context: CTLTrackingContext) throws -> Data {
-        try build(.login, context) { $0.userID = userID }
-    }
-
-    static func trackLogin(userID: String) {
-        // isForceSend: true → gửi ngay lập tức (cùng các event đang chờ), không đợi đủ 20 event hay đủ 20 giây.
-        CTLTrackingAds.shared.track(isForceSend: true) { try makeLogin(userID: userID, $0) }
-    }
+WindowGroup {
+    ContentView()
+        .task { model.bootstrap() }                       // Keychain → app_open → start SDK
+        .onOpenURL { model.handleIncomingURL($0) }        // deep link (và cả universal link)
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { model.handleIncomingURL($0.webpageURL!) }
+        .onChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }   // resume_app
 }
 ```
+
+Để deep link chạy cần khai scheme trong Info.plist (`CFBundleURLTypes`; demo dùng `ctldemo`). **Universal link thật cần thêm** Associated Domains (`applinks:<domain của bạn>`) và file `apple-app-site-association` trên domain đó; demo không bật sẵn vì cần domain và provisioning profile của bạn, nên chỉ có nút "Giả lập universal link". Thử deep link: `xcrun simctl openurl booted "ctldemo://checkout?click_id=abc"`.
+
+Lưu ý: `pasteboardClickId` để rỗng vì đọc `UIPasteboard` làm iOS 16+ hiện hộp thoại "Allow Paste"; `adservicesToken` chỉ có trên máy thật. Thông số `app_open` được quy định trong tài liệu tracking do team data cung cấp.
 
 ---
 
@@ -608,10 +498,11 @@ enum CTLSampleEvents {
 | Triệu chứng | Nguyên nhân / cách xử lý |
 |---|---|
 | `No such module 'CTLTrackingAdsV2'` | Chưa thêm product `CTLTrackingAdsV2` vào đúng target, hoặc chạy trên Mac Intel + simulator (xcframework chỉ có slice simulator arm64) |
-| `cannot find type 'CTLAdBase'` | Chưa thêm file `AppNews.pb.swift` được gửi kèm vào target app |
-| `No such module 'SwiftProtobuf'` hoặc lỗi biên dịch ở `AppNews.pb.swift` về phiên bản | Chưa thêm package `swift-protobuf` vào target app, hoặc phiên bản cũ hơn `1.41.0`. Thêm/nâng phiên bản |
+| `cannot find type 'CTLTrackingEvent'` | Chưa thêm file `Examples/Demo/Generated/AppInstall.pb.swift` vào target app |
+| `No such module 'SwiftProtobuf'` hoặc lỗi biên dịch ở `AppInstall.pb.swift` về phiên bản | Chưa thêm package `swift-protobuf` vào target app, hoặc phiên bản cũ hơn `1.41.0`. Thêm/nâng phiên bản |
 | Không có request nào ra server, log báo `Bỏ qua event vì SDK chưa start` | Gọi `track` trước `start(with:)` |
 | Log `Gửi THẤT BẠI … server trả HTTP …` | Server chỉ coi HTTP **200** là thành công; mọi mã khác là lỗi |
-| Event có `deviceID` rỗng | Chưa gọi `setDeviceID` / chưa truyền `config.deviceID` (hoặc ATT bị từ chối mà chưa chuyển sang IDFV) |
+| `device_id` rỗng trong context | Chưa gọi `setDeviceID` / chưa truyền `config.deviceID` (IDFV) |
+| Server trả 400 / không có event nào lên server | Kiểm tra `Content-Type` (cần `application/octet-stream`), body `LogBatch` có event, không gzip; bật `isServerDebugEnabled` để xem server giải mã gì |
 | `deviceID` đổi sau khi người dùng cài lại app | Đang đọc IDFV trực tiếp thay vì lấy từ Keychain (mục 2.2) |
 | Event đầu sau `start` thiếu `ip` | Với `.publicIP`, IP cần một request mạng; dùng `.localInterface` hoặc truyền `ip` |

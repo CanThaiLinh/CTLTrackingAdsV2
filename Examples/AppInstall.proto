@@ -1,0 +1,121 @@
+syntax = "proto3";
+package tracking;
+
+// Cấu hình sinh code cho Android (Java/Kotlin), iOS (Obj-C/Swift) và Backend
+option java_package = "mine.tracking.module.adm.proto";
+option java_outer_classname = "TrackAd";
+option objc_class_prefix = "CTL";
+option swift_prefix = "CTL";
+
+// ==========================================
+// 1. Gói tin gốc gửi từ App lên Server
+// ==========================================
+message LogBatch {
+    DeviceContext context = 1;          // Thông tin tĩnh của thiết bị, chỉ gửi 1 lần cho cả lô
+    repeated TrackingEvent events = 2;  // Danh sách các sự kiện gom lại gửi 1 lần (có thể 1 hoặc nhiều)
+    int64 send_time_ms = 3;             // Thời điểm máy client bấm gửi gói tin (Unix ms), dùng để server tính độ lệch giờ
+}
+
+// ==========================================
+// 2. Thông tin thiết bị & App (Dùng chung cho cả batch)
+// ==========================================
+message DeviceContext {
+    // --- Nhóm Định danh (Tag 1-4) ---
+    string device_id = 1;               // Mã định danh thiết bị (Android: Android ID/UUID | iOS: IDFV)
+    string advertising_id = 2;          // Mã quảng cáo (Android: GAID | iOS: IDFA; để rỗng nếu user từ chối)
+    bool limit_ad_tracking = 3;         // True nếu user tắt theo dõi quảng cáo (iOS: chỉ false khi ATT = authorized)
+    string user_id = 4;                 // ID tài khoản đăng nhập (lưu ý: gửi hết batch cũ ngay khi user login/logout)
+
+    // --- Nhóm Ứng dụng (Tag 5-7) ---
+    string app_id = 5;                  // Mã định danh app (Android: applicationId | iOS: Bundle ID)
+    string app_version = 6;             // Phiên bản app đang chạy (VD: "2.3.1")
+    string sdk_version = 7;             // Phiên bản SDK tracking (dùng để debug khi SDK lỗi)
+
+    // --- Nhóm Hệ điều hành & Phần cứng (Tag 8-15) ---
+    uint32 os_type = 8;                 // Loại hệ điều hành (0=Không xác định, 1=Android, 2=iOS, 3=TV)
+    string os_version = 9;              // Phiên bản hệ điều hành (VD: "14", "17.4")
+    string manufacturer = 10;           // Hãng sản xuất (VD: "Samsung", "Xiaomi", "Apple")
+    string device_model = 11;           // Mã model phần cứng (VD: "SM-S918B", "iPhone15,2")
+    string device_name = 12;            // Tên do người dùng tự đặt cho thiết bị (VD: "iPhone của Minh"; iOS 16+ mặc định trả về "iPhone")
+    uint32 screen_width = 13;           // Chiều rộng màn hình tính theo pixel vật lý (px)
+    uint32 screen_height = 14;          // Chiều cao màn hình tính theo pixel vật lý (px)
+    bool is_virtual = 15;               // True nếu app đang chạy trên máy ảo (emulator/simulator) để lọc gian lận
+
+    // --- Nhóm Môi trường & Phụ trợ (Tag 16-19) ---
+    string language = 16;               // Ngôn ngữ thiết bị chuẩn ISO 639-1 (VD: "vi", "en")
+    string timezone = 17;               // Múi giờ chuẩn IANA (VD: "Asia/Ho_Chi_Minh")
+    string carrier = 18;                // Tên nhà mạng (VD: "Viettel", "VNPT"; iOS 16+ và TV thường rỗng)
+    string device_build_number = 19;    // Số bản dựng (build number) của hệ điều hành
+}
+
+// ==========================================
+// 3. Chi tiết từng sự kiện (Event)
+// ==========================================
+message TrackingEvent {
+    // --- Thông tin cốt lõi bắt buộc của mọi event (Tag 1-4) ---
+    string event_uuid = 1;              // Mã UUID v4 duy nhất cho từng event, dùng để server lọc trùng khi app gửi lại (retry)
+    uint32 event_id = 2;                // Mã định danh loại sự kiện (VD: 1=impression, 2=click, 3=view_post...)
+    uint32 log_type = 3;                // Phân loại luồng log ở tầng tổng quan (VD: 1=hành vi app, 2=quảng cáo, 3=video, 4=lỗi) để Backend/Data định tuyến nhanh vào đúng topic Kafka hoặc bảng đích
+    int64 client_time_ms = 4;           // Thời điểm sự kiện xảy ra trên máy user (Unix milliseconds)
+
+    // --- Trạng thái mạng tại thời điểm xảy ra event (Tag 5-6) ---
+    uint32 network_status = 5;          // Loại mạng đang dùng (0=Không xác định, 1=Wi-Fi, 2=2G, 3=3G, 4=4G/LTE, 5=5G, 6=Ethernet/LAN, 7=Offline)
+    string local_ip = 6;                // Địa chỉ IP nội bộ / IP LAN của thiết bị (IPv4 hoặc IPv6)
+
+    // --- 3 mảng nghiệp vụ tách riêng (rỗng sẽ không tốn byte nào) ---
+    ContentInfo content = 10;           // Ngữ cảnh nội dung trên App (bài viết, trang, chuyên mục...)
+    AdInfo ad = 11;                     // Thông tin Quảng cáo (chỉ điền khi event liên quan đến ads)
+    VideoInfo video = 12;               // Thông tin Video (chỉ điền khi event liên quan đến phát video/audio)
+
+    // --- Mở rộng linh hoạt (Tag 20+) ---
+    map<string, string> extra = 20;     // Cặp key-value phẳng (1 cấp) mở rộng cho các thông số phát sinh đột xuất chưa có trong schema
+}
+
+// ==========================================
+// 4. Các Sub-message theo nghiệp vụ
+// ==========================================
+
+// Thông tin vị trí & nội dung trên App
+message ContentInfo {
+    string page_id = 1;                 // ID màn hình / trang hiện tại trên app
+    int64 page_load_id = 2;             // ID định danh mỗi lần tải trang (phân biệt các lần mở lại cùng 1 page_id)
+    string referer = 3;                 // Nguồn / màn hình trước đó dẫn user tới trang hiện tại
+    string category_id = 4;             // ID chuyên mục / danh mục nội dung
+    string box_id = 5;                  // ID khối hiển thị (box/widget) trên giao diện
+    string post_id = 6;                 // ID bài viết
+    string item_id = 7;                 // ID sản phẩm / đối tượng cụ thể (nếu khác post_id)
+    string tag_id = 8;                  // ID thẻ gắn (tag) của nội dung
+}
+
+// Thông tin Quảng cáo
+message AdInfo {
+    string request_id = 1;              // ID phiên gọi quảng cáo, dùng để nối chuỗi: Request -> Impression -> Click
+    string campaign_id = 2;             // ID chiến dịch quảng cáo
+    string banner_id = 3;               // ID mẫu quảng cáo (banner / creative)
+    int64 zone_id = 4;                  // ID vị trí đặt quảng cáo (ad slot / zone)
+    string dsp_id = 5;                  // ID đối tác đấu giá quảng cáo (Demand-Side Platform)
+    uint32 ad_type = 6;                 // Loại quảng cáo (banner, native, video, interstitial...)
+    int64 price_micros = 7;             // Giá trúng thầu / doanh thu quảng cáo (nhân 10^6 để tránh sai số thập phân)
+    float ad_viewability = 8;           // Tỷ lệ diện tích quảng cáo hiển thị trên màn hình (từ 0.0 đến 1.0)
+    uint32 ad_volume = 9;               // Mức âm lượng khi phát quảng cáo (từ 0 đến 100)
+    uint32 ad_dr = 10;                  // Tổng độ dài của quảng cáo (áp dụng cho video/audio ads)
+    int64 ads_timestamp_ms = 11;        // Thời điểm Ad Server trả quảng cáo về app (Unix ms), dùng đo độ trễ load ads
+}
+
+// Thông tin Phát Video / Audio
+message VideoInfo {
+    string video_id = 1;                // ID nội dung video
+    string video_play_id = 2;           // ID duy nhất cho mỗi lượt bấm phát video (gom các log trong 1 lần xem)
+    uint32 video_target = 3;            // Phân biệt loại: video thường, video quảng cáo, audio, video live...
+    uint32 p_type = 4;                  // Loại trình phát (player type) hoặc chế độ phát
+    uint64 duration = 5;                // Tổng độ dài của video (dur)
+    uint32 video_position_ms = 6;       // Vị trí hiện tại đang phát trên thanh thời gian của video (ms)
+    uint32 ctime = 7;                   // Thời lượng thực tế user đã xem video
+    uint64 pdu = 8;                     // Mốc thời gian gửi log định kỳ (poll duration)
+    uint64 bandwidth = 9;               // Băng thông mạng đo được khi tải video (bw)
+    uint64 tts = 10;                    // Thời gian chờ để bắt đầu phát khung hình đầu tiên (Time To Start)
+    uint64 size = 11;                   // Dung lượng dữ liệu video đã tải
+    uint32 drop_frame = 12;             // Số khung hình bị rớt (giật/lag) trong quá trình phát
+    uint64 apb = 13;                    // Thông số hiệu năng phát (average playback / buffer)
+    sint32 error_code = 14;             // Mã lỗi trình phát nếu có (dùng sint32 để tối ưu nếu mã lỗi là số âm)
+}
