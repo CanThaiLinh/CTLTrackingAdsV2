@@ -23,13 +23,13 @@ let package = Package(
         )
     ],
     dependencies: [
-        .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.41.0")
+        .package(url: "https://github.com/apple/swift-protobuf.git", from: "1.42.1")
     ],
     targets: [
         .binaryTarget(
             name: "CTLTrackingAdsV2",
-            url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2/releases/download/1.1.1/CTLTrackingAdsV2.xcframework.zip",
-            checksum: "b4baa21cbb0aa73e9d742b3f15aa3f366b22cb5ed35c7da71e8679899ab019f4"
+            url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2/releases/download/1.2.0/CTLTrackingAdsV2.xcframework.zip",
+            checksum: "ef7e416f84fd05b48749563c70491c18bceff83c9c4356ed9084f47c5c351799"
         ),
         .target(
             name: "CTLTrackingAdsV2Target",
