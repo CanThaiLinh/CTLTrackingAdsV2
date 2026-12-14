@@ -9,9 +9,9 @@
 | | |
 |---|---|
 | **Tên SDK** | **CTLTrackingAdsV2** (`import CTLTrackingAdsV2`) |
-| **Phiên bản hiện tại** | 1.1.1 |
+| **Phiên bản hiện tại** | 1.2.0 |
 | **Dạng phân phối** | `CTLTrackingAdsV2.xcframework` (binary, không có source), qua Swift Package Manager |
-| **Yêu cầu** | Swift, **iOS 17.0+**, Xcode hỗ trợ iOS 17 SDK(có thể giảm minium version). Chỉ iOS (device arm64 + simulator arm64) |
+| **Yêu cầu** | Swift, **iOS 17.0+**, Xcode hỗ trợ iOS 17 SDK. Gói SPM khai `platforms: [.iOS(.v17)]` và xcframework build với deployment target iOS 17, nên app có deployment target thấp hơn sẽ **không** thêm được SDK (không có cách hạ ngưỡng ở phía app). Chỉ iOS (device arm64 + simulator arm64) |
 | **Điểm vào** | `CTLTrackingAds.shared` (một instance duy nhất) |
 
 ---
@@ -24,7 +24,7 @@ Repo SDK: **https://github.com/CanThaiLinh/CTLTrackingAdsV2**
 
 1. Mở project app, chọn `File ▸ Add Package Dependencies…`
 2. Dán `https://github.com/CanThaiLinh/CTLTrackingAdsV2` vào ô tìm kiếm.
-3. **Dependency Rule**: `Up to Next Major Version`, bắt đầu từ `1.1.1`.
+3. **Dependency Rule**: `Up to Next Major Version`, bắt đầu từ `1.2.0`.
 4. `Add Package` → tick product **`CTLTrackingAdsV2`** → chọn target app → `Add Package`.
 5. Kiểm tra: trong code app, `import CTLTrackingAdsV2` biên dịch được.
 
@@ -38,7 +38,7 @@ let package = Package(
     name: "MyApp",
     platforms: [.iOS(.v17)],
     dependencies: [
-        .package(url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2", from: "1.1.1"),
+        .package(url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2", from: "1.2.0"),
     ],
     targets: [
         .target(name: "MyApp", dependencies: [
@@ -50,7 +50,9 @@ let package = Package(
 
 ### Lưu ý khi cài
 
-- SDK **không phụ thuộc thư viện protobuf nào**. Gói SPM có khai báo `swift-protobuf` (từ `1.41.0`) chỉ để app có sẵn runtime cho file `AppInstall.pb.swift` trong `Examples/` (mục 2.1). Nên thêm `swift-protobuf` **trực tiếp** vào target app để tự quản lý phiên bản.
+- **Chỉ dùng SDK từ `1.1.0` trở lên.** Bản `1.0.0` / `1.0.1` không còn được hỗ trợ: URL mặc định của hai bản này là `http://` (không mã hoá), nên deviceID, IP, nhà mạng và event có thể bị đọc hoặc sửa trên đường truyền. Nếu `Package.swift` / `Package.resolved` đang ghim `1.0.x`, nâng lên bản mới nhất.
+
+- SDK **không phụ thuộc thư viện protobuf nào**. Gói SPM có khai báo `swift-protobuf` (từ `1.42.1`) chỉ để app có sẵn runtime cho file `AppInstall.pb.swift` trong `Examples/` (mục 2.1). Không dùng bản thấp hơn `1.42.0`: các bản đó dính lỗi GHSA-pqw5-vq4g-q5x4 (giải mã chậm bậc hai với input cố ý lặp trường). Nên thêm `swift-protobuf` **trực tiếp** vào target app để tự quản lý phiên bản.
 
 ---
 
@@ -70,8 +72,17 @@ Lấy **4 file** (3 file code + file proto) trong thư mục [`Examples/`](Examp
 Các bước:
 
 1. Kéo các file `.swift` vào project và đảm bảo chúng thuộc **target app**.
-2. Thêm package **`swift-protobuf`** vào target app (`File ▸ Add Package Dependencies…` → `https://github.com/apple/swift-protobuf`, từ `1.41.0` trở lên). Đây là thư viện mà `AppInstall.pb.swift` cần để biên dịch.
+2. Thêm package **`swift-protobuf`** vào target app (`File ▸ Add Package Dependencies…` → `https://github.com/apple/swift-protobuf`, từ `1.42.1` trở lên). Đây là thư viện mà `AppInstall.pb.swift` cần để biên dịch.
 3. Kiểm tra: `CTLTrackingEvent()` biên dịch được và `CTLBatchBuilderFactory.make` có sẵn.
+4. Khai báo secret ký event (`extra["sig"]` cho `app_open` và `login_success`, spec 2.5). Secret do team data cấp riêng, **không commit vào repo**:
+   - Tạo file `.xcconfig` không commit (thêm vào `.gitignore`), ví dụ `CTL_SIG_SECRET = <secret_key>`, và gắn vào target app (Demo: `Examples/Config/Demo.xcconfig` include tuỳ chọn `Examples/Config/Secrets.xcconfig`; mẫu ở `Examples/Config/Secrets.example.xcconfig`).
+   - Thêm vào `Info.plist` của app: key `CTLSigSecret`, giá trị `$(CTL_SIG_SECRET)`.
+   - Hoặc cấp lúc chạy: `CTLEventSigner.configure(secretKey:)`.
+   - Thiếu secret thì event vẫn gửi nhưng **không có** `sig` (log lỗi qua `os.Logger`, category `EventSigner`).
+
+> ⚠️ **Thay đổi không tương thích (proto mẫu v3).** Bản `AppInstall.proto` mẫu trước đây đánh số `ContentInfo`, `AdInfo`, `VideoInfo` **khác** schema server, nên server đọc sai nghĩa (VD `ads_timestamp_ms` bị hiểu thành `price_micros`, `campaign_id` ↔ `banner_id`). Bản hiện tại đã khớp `biz_app_tracking_bank.proto` của server. Nếu app đã sinh code từ bản cũ: thay `AppInstall.proto`, sinh lại `.pb.swift`, đổi `videoPositionMs` → `videoTimestamp`, bỏ `adDr` / `ctime`, thêm `currency` cho mọi event có `priceMicros`, rồi tăng `CTLProtoSchema.version` (bản mẫu: `3`). Event cũ còn trong máy (version cũ) sẽ bị bỏ vì dữ liệu sai nghĩa.
+>
+> `ad_viewability` là `double` trong khoảng 0.0 → 1.0. **Không** gửi NaN/Inf: server trả HTTP 500 cho **cả** batch. Bản mẫu kẹp giá trị bằng `CTLSampleEvents.sanitizedViewability(_:)`.
 
 > **SDK không biết schema.** Khi server gửi file `.proto` mới: sinh lại `.pb.swift` (`protoc --swift_out=. AppInstall.proto`, cần plugin `protoc-gen-swift` của swift-protobuf), rồi sửa `CTLTrackingContext+Proto.swift`, `CTLBatchBuilder.swift` và các hàm dựng event cho khớp. **Không cần cập nhật SDK.** Nếu đổi không tương thích (đổi số tag/kiểu), tăng `CTLProtoSchema.version`.
 
@@ -80,7 +91,7 @@ Các bước:
 > Theo `AppInstall.proto`: `device_id` = **IDFV** (SDK: `config.deviceID`), còn **IDFA** là trường riêng `advertising_id` (cùng `limit_ad_tracking`) do **app tự quản lý** trong `CTLHostIdentity` (SDK không đọc, không xin ATT). Không có ATT thì để `advertising_id` rỗng và `limit_ad_tracking = true`. Phần dưới mô tả hai loại định danh và nghĩa vụ khai báo Privacy.
 
 
-SDK không tự đọc định danh nào và không xin quyền ATT: app tự quyết và truyền định danh thiết bị vào SDK (`config.deviceID` hoặc `setDeviceID(_:)`). Có hai lựa chọn, kéo theo nghĩa vụ khai báo Privacy khác nhau (mục 2.3):
+SDK không tự đọc định danh nào và không xin quyền ATT. App truyền **IDFV** vào SDK (`config.deviceID` hoặc `setDeviceID(_:)`); **IDFA không bao giờ đi vào `deviceID`**, nếu app có dùng thì đặt ở `advertising_id`. Hai loại định danh kéo theo nghĩa vụ khai báo Privacy khác nhau (mục 2.3):
 
 | | IDFA | IDFV (`identifierForVendor`) |
 |---|---|---|
@@ -89,22 +100,28 @@ SDK không tự đọc định danh nào và không xin quyền ATT: app tự qu
 | Quyền ATT | **bắt buộc** (`NSUserTrackingUsageDescription` + hộp thoại ATT) | không cần |
 | Khi bị từ chối / chưa cho phép | trả về toàn số 0 | luôn có giá trị |
 
-Luồng gợi ý: xin ATT; được cấp thì dùng IDFA, bị từ chối thì dùng IDFV.
+Luồng khuyến nghị: `device_id` luôn là IDFV (Keychain); xin ATT chỉ để điền thêm `advertising_id`.
 
 ```swift
 import AdSupport
 import AppTrackingTransparency
 
+// device_id LUÔN là IDFV lưu Keychain (ổn định, không đổi theo ATT). Đặt một lần khi start:
+config.deviceID = CTLDeviceIDStore.persistentIDFV()
+
+// IDFA KHÔNG đi vào device_id: chỉ vào advertising_id + limit_ad_tracking (CTLHostIdentity do app quản lý).
 ATTrackingManager.requestTrackingAuthorization { status in
     Task { @MainActor in
-        if status == .authorized {
-            CTLTrackingAds.shared.setDeviceID(ASIdentifierManager.shared().advertisingIdentifier.uuidString)
-        } else {
-            CTLTrackingAds.shared.setDeviceID(CTLDeviceIDStore.persistentIDFV())   // IDFV lấy từ Keychain (bên dưới)
+        let authorized = status == .authorized
+        CTLHostIdentityStore.update {
+            $0.advertisingID = authorized ? ASIdentifierManager.shared().advertisingIdentifier.uuidString : ""
+            $0.limitAdTracking = !authorized
         }
     }
 }
 ```
+
+> ⚠️ **Không** đổi `device_id` giữa IDFA và IDFV theo trạng thái ATT (VD `setDeviceID(IDFA)` khi được cấp, `setDeviceID(IDFV)` khi bị từ chối). Mỗi lần ATT đổi, server sẽ thấy một "thiết bị mới" và các chỉ số new device / retention / attribution bị sai mà không có cảnh báo nào. Demo (`CTLDemoViewModel.requestIDFA`) làm đúng cách trên.
 
 Có thể gọi `setDeviceID` bất cứ lúc nào sau `start`; chỉ các event `track` **sau đó** mới mang giá trị mới.
 
@@ -169,13 +186,17 @@ enum CTLDeviceIDStore {
         return String(data: data, encoding: .utf8)
     }
 
-    private static func save(_ value: String) {
+    /// Trả `false` nếu ghi thất bại (thiếu entitlement, Keychain chưa mở khoá…): nên log `OSStatus` để chẩn đoán.
+    @discardableResult
+    private static func save(_ value: String) -> Bool {
         delete()
         var attributes = baseQuery
         attributes[kSecValueData as String] = Data(value.utf8)
         // Đọc được sau lần mở khoá đầu tiên (app vẫn đọc được khi được đánh thức nền); không chuyển sang máy khác khi restore.
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(attributes as CFDictionary, nil)
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        if status != errSecSuccess { print("CTLDeviceIDStore: ghi Keychain lỗi OSStatus=\(status)") }  // thay bằng logger của app
+        return status == errSecSuccess
     }
 }
 ```
@@ -195,7 +216,7 @@ SDK đóng gói sẵn file `PrivacyInfo.xcprivacy` (Xcode gom vào Privacy Repor
 
 | Loại dữ liệu (theo Apple) | Dữ liệu SDK gửi |
 |---|---|
-| **Device ID** | `deviceID` (IDFA/IDFV do app truyền) |
+| **Device ID** | `deviceID` (IDFV do app truyền) |
 | **Product Interaction** | thời điểm và nội dung event |
 | **Other Data Types** | model máy, hệ điều hành + phiên bản, hãng, ngôn ngữ, loại mạng (wifi/cellular), nhà mạng (nếu app truyền), bundle id + version + build của app |
 | **Coarse Location** | địa chỉ IP (app truyền, hoặc SDK tự lấy). IP cho phép suy ra vị trí xấp xỉ |
@@ -318,20 +339,20 @@ Context (thiết bị + user) đi kèm từng event: SDK gom các event có **c�
 | Trigger | Mặc định |
 |---|---|
 | Đủ số event đang chờ | 20 event (`numberLimit`) |
-| Định kỳ | mỗi 20 giây (`timeInterval`) |
+| Định kỳ | mỗi 15 giây (`timeInterval`) |
 | Event gửi ngay: `track(isForceSend: true) { … }` hoặc `flush()` | ngay lập tức |
 | Vừa có mạng lại | ngay lập tức |
 
 - Một lần chỉ có một task gửi; trigger đến lúc đang gửi được hoãn đến khi xong. Mỗi task tối đa 200 event (`maxBatchSize`).
-- Chỉ **HTTP 200** là thành công. Lỗi → retry (mặc định 1 lần gửi + 3 lần retry, rồi xoá event).
+- Mọi mã **HTTP 2xx** (200, 201, 202, 204…) là thành công. 5xx / 429 / lỗi mạng khi vẫn online → retry theo exponential backoff 2s→32s (trần 60s, jitter ±20%, 429 theo `Retry-After`), tối đa 5 retry mỗi chu kỳ rồi giữ event lại offline queue (2.000 event / 7 ngày). 4xx khác 429 (400, 401, 403, 413…) → bỏ batch ngay.
 - **Không có mạng thì không gửi**; event nằm yên trong SQLite và gửi khi có mạng lại. Không mất khi app bị kill.
-- App xuống **background**: SDK chỉ hoàn tất task đang gửi dở rồi tạm dừng; quay lại foreground thì chạy tiếp.
+- App xuống **background**: SDK flush event đang chờ (nếu có mạng), hoàn tất task đang gửi dở rồi tạm dừng; quay lại foreground thì chạy tiếp.
 
 ### 3.4. Các hàm khác
 
 ```swift
 CTLTrackingAds.shared.flush()                         // gửi ngay các event đang chờ
-CTLTrackingAds.shared.setDeviceID("…")                // cập nhật IDFA/IDFV (nil để xoá)
+CTLTrackingAds.shared.setDeviceID("…")                // cập nhật deviceID = IDFV Keychain (nil để xoá); KHÔNG truyền IDFA
 CTLTrackingAds.shared.setIP("1.2.3.4")                // IP do app cung cấp (nil: để SDK tự lấy)
 CTLTrackingAds.shared.updateConfig(newConfig)         // đổi cấu hình khi đang chạy
 CTLTrackingAds.shared.pendingEventCount { print($0) } // số event đang chờ (debug)
@@ -361,20 +382,21 @@ Mọi giá trị đều có mặc định; `CTLTrackingConfig()` không truyền
 | `httpHeaders` | `[:]` | Header bổ sung. SDK không tự set `Content-Type` |
 | **Cơ chế gửi** | | |
 | `numberLimit` | `20` | Gửi khi đủ bấy nhiêu event chờ |
-| `timeInterval` | `20` (giây) | Gửi định kỳ |
+| `timeInterval` | `15` (giây) | Gửi định kỳ |
 | `maxBatchSize` | `200` | Tối đa event mỗi task gửi |
-| `maxRetryCount` | `3` | Số lần **retry** (không tính lần gửi đầu): `3` = tối đa 4 lần thử rồi xoá; `0` = không retry; **số âm (`-1`, hoặc `CTLTrackingConfig.unlimitedRetryCount`) = retry vô hạn**, event không bao giờ bị xoá vì thất bại |
-| `maxStoredEvents` | `10_000` | Giới hạn database; vượt thì xoá event cũ nhất |
+| `maxRetryCount` | `-1` | Giới hạn tuỳ chọn số lần **retry** của mỗi event: **số âm (`-1`, `CTLTrackingConfig.unlimitedRetryCount`) = không giới hạn**; `3` = tối đa 4 lần thử rồi xoá; `0` = không retry |
+| `maxStoredEvents` | `2_000` | Giới hạn offline queue; vượt thì xoá event cũ nhất (FIFO) |
+| `maxEventAge` | `604_800` (7 ngày, giây) | Tuổi tối đa của event trong queue; `<= 0` = không giới hạn |
 | **Thông tin do app cung cấp** | | |
-| `deviceID` | `nil` | IDFA/IDFV (có thể cập nhật sau bằng `setDeviceID`) |
+| `deviceID` | `nil` | IDFV lưu Keychain (có thể cập nhật sau bằng `setDeviceID`). Không đặt IDFA ở đây, xem mục 2.2 |
 | `carrier` | `nil` | Tên nhà mạng (SDK không tự lấy vì `CTCarrier` đã deprecated) |
 | `ip` | `nil` | IP do app cung cấp; có giá trị thì luôn dùng, SDK không tự lấy |
-| `ipResolution` | `.publicIP` | Cách SDK tự lấy IP khi `ip == nil`: `.publicIP` (hỏi dịch vụ ngoài, **phát sinh một request GET**), `.localInterface` (IP của interface mạng, không request), `.disabled` |
-| `publicIPServiceURL` | `https://api.ipify.org` | Dịch vụ trả IP public dạng text |
+| `ipResolution` | `.disabled` | Cách SDK tự lấy IP khi `ip == nil`. `.disabled` (mặc định): không tự lấy, SDK **không gọi dịch vụ nào bên ngoài**. `.localInterface`: IP của interface mạng, không request. `.publicIP`: hỏi dịch vụ bên thứ ba, **phát sinh request GET** tới `publicIPServiceURL` (chỉ bật khi đã thẩm định và whitelist domain đó) |
+| `publicIPServiceURL` | `https://api.ipify.org` | Dịch vụ trả IP public dạng text. Chỉ được gọi khi `ipResolution = .publicIP`; SDK đọc tối đa 64 byte và bỏ kết quả là IP private/loopback |
 | **Log** | | |
 | `isLoggingEnabled` | `false` | Bật log, mọi dòng có tiền tố `[CTLTrackingAdsLog]` |
 
-Hằng số: `CTLTrackingConfig.defaultNumberLimit` (20), `defaultTimeInterval` (20), `defaultMaxRetryCount` (3), `unlimitedRetryCount` (-1), `defaultMaxBatchSize` (200), `defaultMaxStoredEvents` (10.000), `defaultRequestTimeout` (30), `defaultPublicIPServiceURL`.
+Hằng số: `CTLTrackingConfig.defaultNumberLimit` (20), `defaultTimeInterval` (15), `defaultMaxRetryCount` (-1), `unlimitedRetryCount` (-1), `defaultMaxBatchSize` (200), `defaultMaxStoredEvents` (2.000), `defaultMaxEventAge` (7 ngày), `defaultRequestTimeout` (30), `defaultPublicIPServiceURL`.
 
 ### Ví dụ config đầy đủ
 
@@ -388,16 +410,17 @@ config.httpHeaders = ["X-App": "MyApp"]
 
 // Cơ chế gửi
 config.numberLimit = 20
-config.timeInterval = 20
+config.timeInterval = 15
 config.maxBatchSize = 200
-config.maxRetryCount = 3                           // CTLTrackingConfig.unlimitedRetryCount (-1) = retry vô hạn
-config.maxStoredEvents = 10_000
+config.maxRetryCount = -1                          // mặc định: không giới hạn theo số lần (backoff + 5 retry/chu kỳ luôn áp dụng)
+config.maxStoredEvents = 2_000
+config.maxEventAge = 7 * 24 * 3600
 
 // Thông tin do app cung cấp
 config.deviceID = nil                              // cập nhật sau bằng setDeviceID(_:)
 config.carrier = "Viettel"
 config.ip = nil
-config.ipResolution = .localInterface              // không phát sinh request lấy IP
+config.ipResolution = .disabled                    // mặc định: SDK không tự lấy IP, không gọi dịch vụ ngoài
 
 // Log
 config.isLoggingEnabled = true
@@ -409,7 +432,7 @@ config.httpHeaders = CTLBatchBuilderFactory.contentType    // server yêu cầu 
 CTLTrackingAds.shared.start(with: config, batchBuilder: CTLBatchBuilderFactory.make)
 ```
 
-Thứ tự ưu tiên của `ip`: `config.ip` / `setIP(_:)` → IP SDK tự lấy theo `ipResolution`.
+Thứ tự ưu tiên của `ip`: `config.ip` / `setIP(_:)` → IP SDK tự lấy theo `ipResolution` (mặc định `.disabled`, tức `context.ip == nil`; server vẫn thấy IP public của request qua HTTP header).
 
 ---
 
@@ -423,10 +446,11 @@ Thứ tự ưu tiên của `ip`: `config.ip` / `setIP(_:)` → IP SDK tự lấy
 | 1b | Resume app (`event_id 12`) | `trackResumeApp(_ values:)` | `extra`: `sessionId`, `backgroundDurationMs`, deeplink | thường; **gửi ngay** nếu kèm deeplink |
 | 2 | Xem trang / bài viết | `trackPageView(pageID:postID:categoryID:boxID:referer:)` | `content.*` | thường |
 | 3 | Lật chủ đề / thời gian đọc | `trackFlipTopic(itemID:pageID:durationMs:)` | `content.itemID`, `content.pageID`, `extra["duration_ms"]` | thường |
-| 4 | Xem video | `trackVideoPlay(videoID:videoPlayID:positionMs:durationMs:)` | `video.videoID`, `video.videoPlayID`, `video.videoPositionMs`, `video.duration` | thường |
-| 5 | Quảng cáo hiển thị | `trackAdImpression(requestID:bannerID:campaignID:zoneID:dspID:priceMicros:)` | `ad.*`, `ad.adsTimestampMs` | thường |
-| 6 | Quảng cáo nhấn | `trackAdClick(requestID:bannerID:campaignID:zoneID:dspID:priceMicros:)` | như trên (không có `adsTimestampMs`; cùng `requestID` với impression) | thường |
-| 7 | Lỗi | `trackError(code:message:)` | `video.errorCode`, `extra["message"]` | thường |
+| 4 | Xem video | `trackVideoPlay(videoID:videoPlayID:positionMs:durationMs:)` | `video.videoID`, `video.videoPlayID`, `video.videoTimestamp`, `video.duration` | thường |
+| 5 | Quảng cáo hiển thị | `trackAdImpression(requestID:bannerID:campaignID:zoneID:dspID:priceMicros:viewability:)` | `ad.*`, `ad.adsTimestampMs`, `ad.adViewability` (kẹp 0…1, NaN → 0), `ad.currency` khi có giá | thường |
+| 6 | Quảng cáo nhấn | `trackAdClick(requestID:bannerID:campaignID:zoneID:dspID:priceMicros:)` | như trên (không có `adsTimestampMs` / `adViewability`; cùng `requestID` với impression) | thường |
+| 7 | Lỗi (`event_id 13`) | `trackError(code:message:stacktrace:)` | `video.errorCode`, `extra["message"]`, `extra["stacktrace"]` (cắt ≤ 4 KB bằng `CTLPayloadLimit`) | thường |
+| 7b | Lỗi API (`event_id 29`) | `trackAPIError(code:request:response:)` | `video.errorCode`, `extra["request"]`, `extra["response"]` (mỗi trường cắt ≤ 4 KB) | thường |
 | 8 | Đăng nhập / đăng xuất | `trackLogin(userID:)` | đổi `user_id` trong context | **gửi ngay** (`isForceSend: true`) |
 
 Cách gọi:
@@ -438,7 +462,8 @@ CTLSampleEvents.trackFlipTopic(itemID: "123", pageID: "2", durationMs: 1000)
 CTLSampleEvents.trackVideoPlay(videoID: "v1", videoPlayID: UUID().uuidString, positionMs: 12_000, durationMs: 95_000)
 CTLSampleEvents.trackAdImpression(requestID: "req-1", bannerID: "b1", campaignID: "c1", zoneID: 10, dspID: "dsp1")
 CTLSampleEvents.trackAdClick(requestID: "req-1", bannerID: "b1", campaignID: "c1", zoneID: 10, dspID: "dsp1")
-CTLSampleEvents.trackError(code: 500, message: "timeout")
+CTLSampleEvents.trackError(code: 500, message: "timeout", stacktrace: Thread.callStackSymbols.joined(separator: "\n"))
+CTLSampleEvents.trackAPIError(code: 502, request: requestText, response: responseText)   // tự cắt 4 KB mỗi trường
 CTLSampleEvents.trackLogin(userID: "user-1")            // đổi user rồi gửi ngay ("" = đăng xuất)
 ```
 
@@ -482,10 +507,15 @@ WindowGroup {
     ContentView()
         .task { model.bootstrap() }                       // Keychain → app_open → start SDK
         .onOpenURL { model.handleIncomingURL($0) }        // deep link (và cả universal link)
-        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { model.handleIncomingURL($0.webpageURL!) }
+        .onContinueUserActivity(NSUserActivityTypeBrowsingWeb) { activity in
+            // `webpageURL` có thể nil: KHÔNG force-unwrap (app sẽ crash).
+            if let url = activity.webpageURL { model.handleIncomingURL(url) }
+        }
         .onChange(of: scenePhase) { _, phase in model.scenePhaseChanged(phase) }   // resume_app
 }
 ```
+
+> 🔒 **Dữ liệu từ link là input không tin cậy.** Bất kỳ app hay trang web nào cũng mở được custom scheme (`ctldemo://…`), nên `deeplinkUrl` / `parsedClickId` có thể bị giả để chèn attribution sai. Trước khi đưa vào event: chỉ nhận scheme/host của chính bạn, chỉ lấy các query param cần thiết (whitelist), giới hạn độ dài. `CTLDeepLink` (file `CTLAppOpenEvents.swift` gửi kèm) đã làm sẵn: `init?(url:policy:)` trả `nil` với link ngoài `CTLDeepLink.Policy`, cắt `deeplinkUrl` còn 2 KB và `targetPath` còn 256 byte, chỉ nhận mã click dạng `[A-Za-z0-9_-]` dài tối đa 128 ký tự. **Hãy đổi `CTLDeepLink.Policy.demo` thành scheme và domain của app bạn.** Phía server không nên coi `click_id` từ app là bằng chứng attribution nếu chưa đối chiếu với dữ liệu click phía server.
 
 Để deep link chạy cần khai scheme trong Info.plist (`CFBundleURLTypes`; demo dùng `ctldemo`). **Universal link thật cần thêm** Associated Domains (`applinks:<domain của bạn>`) và file `apple-app-site-association` trên domain đó; demo không bật sẵn vì cần domain và provisioning profile của bạn, nên chỉ có nút "Giả lập universal link". Thử deep link: `xcrun simctl openurl booted "ctldemo://checkout?click_id=abc"`.
 
@@ -499,10 +529,10 @@ Lưu ý: `pasteboardClickId` để rỗng vì đọc `UIPasteboard` làm iOS 16+
 |---|---|
 | `No such module 'CTLTrackingAdsV2'` | Chưa thêm product `CTLTrackingAdsV2` vào đúng target, hoặc chạy trên Mac Intel + simulator (xcframework chỉ có slice simulator arm64) |
 | `cannot find type 'CTLTrackingEvent'` | Chưa thêm file `Examples/Demo/Generated/AppInstall.pb.swift` vào target app |
-| `No such module 'SwiftProtobuf'` hoặc lỗi biên dịch ở `AppInstall.pb.swift` về phiên bản | Chưa thêm package `swift-protobuf` vào target app, hoặc phiên bản cũ hơn `1.41.0`. Thêm/nâng phiên bản |
+| `No such module 'SwiftProtobuf'` hoặc lỗi biên dịch ở `AppInstall.pb.swift` về phiên bản | Chưa thêm package `swift-protobuf` vào target app, hoặc phiên bản cũ hơn `1.42.1`. Thêm/nâng phiên bản |
 | Không có request nào ra server, log báo `Bỏ qua event vì SDK chưa start` | Gọi `track` trước `start(with:)` |
 | Log `Gửi THẤT BẠI … server trả HTTP …` | Server chỉ coi HTTP **200** là thành công; mọi mã khác là lỗi |
 | `device_id` rỗng trong context | Chưa gọi `setDeviceID` / chưa truyền `config.deviceID` (IDFV) |
 | Server trả 400 / không có event nào lên server | Kiểm tra `Content-Type` (cần `application/octet-stream`), body `LogBatch` có event, không gzip; bật `isServerDebugEnabled` để xem server giải mã gì |
 | `deviceID` đổi sau khi người dùng cài lại app | Đang đọc IDFV trực tiếp thay vì lấy từ Keychain (mục 2.2) |
-| Event đầu sau `start` thiếu `ip` | Với `.publicIP`, IP cần một request mạng; dùng `.localInterface` hoặc truyền `ip` |
+| Event không có `ip` | Mặc định `ipResolution = .disabled` nên SDK không tự lấy IP: truyền `config.ip`, hoặc chọn `.localInterface` / `.publicIP`. Với `.publicIP`, event đầu sau `start` có thể chưa có IP vì cần một request mạng |

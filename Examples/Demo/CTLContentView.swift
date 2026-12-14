@@ -92,7 +92,15 @@ struct CTLContentView: View {
                     Button("Quảng cáo nhấn") {
                         CTLSampleEvents.trackAdClick(requestID: "req-1", bannerID: "b1", campaignID: "c1", zoneID: 10, dspID: "dsp1")
                     }
-                    Button("Lỗi") { CTLSampleEvents.trackError(code: 500, message: "timeout") }
+                    Button("Lỗi (kèm stacktrace, cắt 4 KB)") {
+                        CTLSampleEvents.trackError(
+                            code: 500, message: "timeout", stacktrace: Thread.callStackSymbols.joined(separator: "\n"))
+                    }
+                    Button("Lỗi API (request/response, cắt 4 KB)") {
+                        CTLSampleEvents.trackAPIError(
+                            code: 502, request: "GET https://api.example.com/feed?page=1",
+                            response: "HTTP 502\n" + String(repeating: "<html>Bad Gateway</html>", count: 400))
+                    }
                     Button("Đăng nhập user-1 (gửi ngay)") { model.login(userID: "user-1") }
                     Button("Đăng nhập user-2 (gửi ngay)") { model.login(userID: "user-2") }
                     Button("Đăng xuất (gửi ngay)") { model.login(userID: "") }

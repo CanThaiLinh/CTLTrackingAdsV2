@@ -11,12 +11,14 @@ import SwiftProtobuf
 final class CTLDemoViewModel: ObservableObject {
 
     // Cấu hình hiển thị trên UI
-    /// Để trống = dùng URL mặc định của SDK.
-    @Published var serverURL = ""   // rỗng = dùng URL mặc định của SDK
+    /// Server thử cục bộ (HTTP server bất kỳ lắng nghe cổng 8080 và trả 2xx). Demo KHÔNG trỏ sẵn server production để dữ liệu
+    /// thử không lẫn vào dữ liệu thật. Để trống = URL mặc định của SDK (production): Demo không tự start với URL đó.
+    @Published var serverURL = CTLDemoViewModel.mockServerURL
     @Published var isServerDebugEnabled = false
-    @Published var numberLimit = 20
-    @Published var timeInterval = 20
-    @Published var maxRetryCount = 3
+    @Published var numberLimit = CTLTrackingConfig.defaultNumberLimit
+    @Published var timeInterval = Int(CTLTrackingConfig.defaultTimeInterval)
+    /// Mặc định -1: không giới hạn theo số lần thất bại của từng event (backoff + 5 retry/chu kỳ vẫn luôn áp dụng).
+    @Published var maxRetryCount = CTLTrackingConfig.defaultMaxRetryCount
     @Published var maxBatchSize = 200
     @Published var isLoggingEnabled = true
     /// Định danh thiết bị (IDFV lưu Keychain) → `CTLTrackingConfig.deviceID` → trường `device_id` của proto.
@@ -26,9 +28,24 @@ final class CTLDemoViewModel: ObservableObject {
     /// User đang đăng nhập (rỗng = chưa đăng nhập) → trường `user_id` của proto.
     @Published private(set) var userID = ""
     @Published var hostIP = ""
-    @Published var ipMode: IPModeOption = .publicIP
+    /// Mặc định không tự lấy IP (giống mặc định của SDK): Demo không gọi dịch vụ bên thứ ba nếu chưa chọn "IP public".
+    @Published var ipMode: IPModeOption = .disabled
     /// Tự start SDK khi mở app (để `app_open` / `resume_app` được gửi). Tắt nếu muốn chỉnh cấu hình rồi bấm Start.
+    /// Chỉ có hiệu lực khi URL không phải production (xem `isProductionURL`).
     @Published var autoStartSDK = true
+
+    static let mockServerURL = "http://localhost:8080/aptklin"
+    /// Host production của app (điền host thật của bạn). Demo cảnh báo và không tự start khi trỏ vào đây hoặc để trống URL
+    /// (= URL mặc định của SDK, cũng là production).
+    static let productionHosts: Set<String> = []
+
+    /// `true` nếu URL đang cấu hình sẽ gửi lên production (để trống = URL mặc định của SDK, cũng là production).
+    var isProductionURL: Bool {
+        let trimmed = serverURL.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return true }
+        guard let host = URL(string: trimmed)?.host?.lowercased() else { return false }
+        return Self.productionHosts.contains(host)
+    }
     /// Kết quả Keychain của lần mở này (nil trước `bootstrap()`).
     @Published private(set) var launchInfo: CTLDeviceIDStore.Resolution?
 
@@ -64,6 +81,9 @@ final class CTLDemoViewModel: ObservableObject {
                 return
             }
             config.url = url
+        }
+        if isProductionURL {
+            appendLog("⚠️ Đang gửi lên server PRODUCTION. Dữ liệu demo sẽ lẫn vào dữ liệu thật.")
         }
         config.isServerDebugEnabled = isServerDebugEnabled   // true: SDK thêm ?debug=true vào URL
         config.numberLimit = numberLimit
@@ -128,7 +148,11 @@ final class CTLDemoViewModel: ObservableObject {
         if scenario == nil {
             // Cho phép trỏ server bằng launch argument ngay cả khi không chạy kịch bản.
             if let url = UserDefaults.standard.string(forKey: "CTLServerURL") { serverURL = url }
-            if autoStartSDK { start() }
+            if autoStartSDK && isProductionURL {
+                appendLog("Không tự start: URL đang trỏ production. Đổi sang mock/staging, hoặc bấm Start nếu chắc chắn.")
+            } else if autoStartSDK {
+                start()
+            }
         } else {
             runAutoScenarioIfRequested()
         }
@@ -143,8 +167,14 @@ final class CTLDemoViewModel: ObservableObject {
     }
 
     /// Link mở app: universal link (`https://…`) hoặc deep link (`ctldemo://…`).
+    ///
+    /// Link là input không tin cậy: chỉ link thuộc `CTLDeepLink.Policy.demo` mới được đưa vào event (tracker tự lọc lại).
     func handleIncomingURL(_ url: URL) {
-        appendLog("Nhận link: \(url.absoluteString)")
+        guard let link = CTLDeepLink(url: url) else {
+            appendLog("Bỏ qua link ngoài allowlist (không đưa vào event): \(url.scheme ?? "?")://\(url.host ?? "")")
+            return
+        }
+        appendLog("Nhận link: \(link.url)")
         lifecycle?.receive(url: url)
     }
 
@@ -170,7 +200,6 @@ final class CTLDemoViewModel: ObservableObject {
             event.logType = CTLSampleLogType.appBehavior.rawValue
             event.content.itemID = "item-\(counter)"
             event.content.pageID = "demo"
-            event.extra["duration"] = "pageID"
             // Điền UUID + thời gian + mạng + IP (Demo/CTLTrackingContext+Proto.swift) và dựng context thiết bị/user.
             return try ctlMakeTrackedEvent(event, context: context, identity: identity)
         }
@@ -283,12 +312,34 @@ final class CTLDemoViewModel: ObservableObject {
                 addEvent(force: true)
                 try? await Task.sleep(nanoseconds: 2_000_000_000)
             case "retry":
-                // Server trả lỗi: 1 lần gửi + 3 lần retry = 4 lần thử rồi event bị xoá.
+                // Chạy cùng mock server trả lỗi. Gửi 1 lần rồi để SDK tự retry, KHÔNG gọi flush() (flush huỷ backoff và
+                // mở chu kỳ mới). Kết quả mong đợi theo mã server trả:
+                //   --status 500           → 1 lần gửi + 5 retry sau ~2s, 4s, 8s, 16s, 32s (jitter ±20%), rồi dừng;
+                //                            2 event vẫn nằm trong offline queue, chờ trigger kế tiếp (timer / có mạng lại).
+                //   --status 429 --retry-after 5 → mỗi lần retry chờ đúng 5s theo header Retry-After.
+                //   --status 400 (401/403/413…)  → bỏ batch ngay, không retry; còn chờ gửi = 0.
+                // Timer bắn trong lúc chờ backoff được gộp vào lần retry nên không làm hỏng chuỗi chờ.
+                // Chạy với -CTLInterval lớn (VD 120) để timer không mở chu kỳ mới ngay sau khi hết lượt.
                 addEvents(2)
-                for _ in 1...7 {
-                    flush()
-                    try? await Task.sleep(nanoseconds: 1_500_000_000)
+                flush()
+                // Tổng thời gian chờ tối đa: (2+4+8+16+32) × 1.2 ≈ 75s, cộng thời gian của 6 request.
+                for second in stride(from: 10, through: 90, by: 10) {
+                    try? await Task.sleep(nanoseconds: 10_000_000_000)
+                    refreshPending()
+                    appendLog("RETRY scenario: \(second)s, còn chờ gửi \(pendingCount)")
                 }
+            case "errors":
+                // Event lỗi có trường dài: SDK nhận bản đã cắt ≤ 4 KB mỗi trường (CTLPayloadLimit). Mock server in ra
+                // độ dài từng trường để kiểm tra.
+                let longStack = (1...400).map { "\($0)   CTLDemo   0x0000000100abcdef closure #\($0) in CTLScreen.load() + 123" }
+                    .joined(separator: "\n")
+                CTLSampleEvents.trackError(code: 500, message: "crash khi tải màn hình", stacktrace: longStack)
+                CTLSampleEvents.trackAPIError(
+                    code: 502,
+                    request: "POST https://api.example.com/feed\n" + String(repeating: "{\"page\":1,\"note\":\"Tiếng Việt\"}", count: 300),
+                    response: "HTTP 502\n" + String(repeating: "<html>Bad Gateway</html>", count: 400))
+                flush()
+                try? await Task.sleep(nanoseconds: 3_000_000_000)
             case "samples":
                 // Gửi đủ 8 event mẫu (CTLSampleEvents). 7 event đầu chưa đăng nhập (user_id rỗng); event cuối (login)
                 // đổi user nên SDK gửi 2 batch: 7 event với user cũ, rồi event login với user mới (isForceSend → gửi ngay).
@@ -325,6 +376,9 @@ final class CTLDemoViewModel: ObservableObject {
             case "bg":
                 // Chạy cùng mock server có --delay: gửi 1 event force, rồi (script ngoài) đưa app xuống background
                 // trong lúc request đang bay, sau đó app add thêm 30 event khi đang ở background.
+                // Mong đợi: lúc xuống nền SDK chỉ chờ task đang bay xong (không tạo task mới); 30 event mới nằm trong
+                // database và được gửi khi quay lại foreground. Nếu xuống nền lúc KHÔNG có task đang bay thì SDK flush
+                // ngay 1 batch event đang chờ (app_pause).
                 addEvents(3)
                 addEvent(force: true)
                 try? await Task.sleep(nanoseconds: 3_000_000_000)

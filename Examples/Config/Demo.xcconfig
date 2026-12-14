@@ -1,0 +1,5 @@
+// Build setting của app Demo (gắn vào target CTLTrackingAdsDemo qua project.yml → configFiles).
+//
+// Secret ký event (spec 2.5)
+CTL_SIG_SECRET =
+#include? "Secrets.xcconfig"

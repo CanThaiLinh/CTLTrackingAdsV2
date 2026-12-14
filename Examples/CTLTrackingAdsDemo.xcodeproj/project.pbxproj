@@ -23,6 +23,8 @@
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		C0F1A2B3C4D5E6F708192A3B /* Demo.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Demo.xcconfig; sourceTree = "<group>"; };
+		C0F1A2B3C4D5E6F708192A3C /* Secrets.example.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Secrets.example.xcconfig; sourceTree = "<group>"; };
 		07190A25D8E2DB3203785B49 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		15E9D3CDE30F5BABB880C048 /* CTLAppOpenEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CTLAppOpenEvents.swift; sourceTree = "<group>"; };
 		3A3F230CADE3985B0DC6C48E /* CTLSampleEvents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CTLSampleEvents.swift; sourceTree = "<group>"; };
@@ -63,10 +65,20 @@
 		2982BB0E013C443EFC527BE3 = {
 			isa = PBXGroup;
 			children = (
+				C0F1A2B3C4D5E6F708192A3D /* Config */,
 				3CA59D1B0F15E115330AF69C /* Demo */,
 				D8598D052D01D6A49E2A224C /* Packages */,
 				271C52F9C19AF118BE00AD24 /* Products */,
 			);
+			sourceTree = "<group>";
+		};
+		C0F1A2B3C4D5E6F708192A3D /* Config */ = {
+			isa = PBXGroup;
+			children = (
+				C0F1A2B3C4D5E6F708192A3B /* Demo.xcconfig */,
+				C0F1A2B3C4D5E6F708192A3C /* Secrets.example.xcconfig */,
+			);
+			path = Config;
 			sourceTree = "<group>";
 		};
 		3CA59D1B0F15E115330AF69C /* Demo */ = {
@@ -183,6 +195,7 @@
 /* Begin XCBuildConfiguration section */
 		1155DA564912F67784A7B9F1 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C0F1A2B3C4D5E6F708192A3B /* Demo.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -195,7 +208,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vcc.CTLTrackingAdsDemo;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -205,6 +218,7 @@
 		};
 		37F5B2A29E11F6A977215BA3 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = C0F1A2B3C4D5E6F708192A3B /* Demo.xcconfig */;
 			buildSettings = {
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
 				CODE_SIGN_IDENTITY = "iPhone Developer";
@@ -217,7 +231,7 @@
 					"$(inherited)",
 					"@executable_path/Frameworks",
 				);
-				MARKETING_VERSION = 1.1.1;
+				MARKETING_VERSION = 1.2.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.vcc.CTLTrackingAdsDemo;
 				PROVISIONING_PROFILE_SPECIFIER = "";
 				SDKROOT = iphoneos;
@@ -380,7 +394,7 @@
 			repositoryURL = "https://github.com/apple/swift-protobuf.git";
 			requirement = {
 				kind = upToNextMajorVersion;
-				minimumVersion = 1.41.0;
+				minimumVersion = 1.42.1;
 			};
 		};
 /* End XCRemoteSwiftPackageReference section */

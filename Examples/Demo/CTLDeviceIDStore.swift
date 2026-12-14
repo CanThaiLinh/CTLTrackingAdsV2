@@ -1,4 +1,5 @@
 import Foundation
+import os
 import Security
 import UIKit
 
@@ -22,7 +23,12 @@ enum CTLDeviceIDStore {
         /// `true` nếu Keychain đã có `deviceID` nhưng app chưa từng chạy từ lần cài này (dấu vết còn lại sau khi
         /// gỡ và cài lại app).
         let isReinstall: Bool
+        /// `false` nếu ghi Keychain thất bại: `deviceID` lần này chưa được lưu, lần mở sau có thể khác
+        /// (đặc biệt khi IDFV nil và phải sinh UUID). Host nên log/giám sát trường hợp này.
+        var isPersisted: Bool = true
     }
+
+    private static let logger = Logger(subsystem: "CTLTrackingAdsDemo", category: "CTLDeviceIDStore")
 
     /// Khoá UserDefaults đánh dấu "bản cài này đã mở ít nhất một lần". UserDefaults bị xoá khi gỡ app còn Keychain thì
     /// không, nên "Keychain có mà marker không có" nghĩa là cài lại.
@@ -34,16 +40,22 @@ enum CTLDeviceIDStore {
     /// - Keychain chưa có `deviceID` → lần đầu mở app: lấy IDFV (hoặc UUID mới) và lưu lại.
     /// - Keychain đã có → dùng luôn giá trị đó làm `deviceID`, kể cả khi IDFV hiện tại đã khác.
     /// Gọi trên main thread (`UIDevice` yêu cầu).
+    ///
+    /// Keychain trống nhưng marker đã có (Keychain từng ghi lỗi, hoặc đã `delete()`) thì KHÔNG coi là lần đầu mở app,
+    /// để lỗi Keychain không làm `isFirstOpen = true` lặp lại ở mọi lần mở.
+    /// - Parameter write: ghi Keychain, trả `true` khi thành công. Chỉ đổi trong test.
     @MainActor
-    static func resolve(defaults: UserDefaults = .standard) -> Resolution {
+    static func resolve(
+        defaults: UserDefaults = .standard, write: (String) -> Bool = { save($0) }
+    ) -> Resolution {
         let hadLaunched = defaults.bool(forKey: launchMarkerKey)
-        defaults.set(true, forKey: launchMarkerKey)
+        defer { defaults.set(true, forKey: launchMarkerKey) }
         if let saved = read() {
             return Resolution(deviceID: saved, isFirstOpen: false, isReinstall: !hadLaunched)
         }
         let value = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
-        save(value)
-        return Resolution(deviceID: value, isFirstOpen: true, isReinstall: false)
+        let persisted = write(value)
+        return Resolution(deviceID: value, isFirstOpen: !hadLaunched, isReinstall: false, isPersisted: persisted)
     }
 
     /// IDFV đã lưu trong Keychain. Chưa có thì lấy IDFV hiện tại (hoặc UUID mới nếu hệ thống chưa trả IDFV) rồi lưu lại.
@@ -88,12 +100,19 @@ enum CTLDeviceIDStore {
         return String(data: data, encoding: .utf8)
     }
 
-    private static func save(_ value: String) {
+    /// Ghi Keychain. Trả `false` (và log `OSStatus`) nếu thất bại, ví dụ thiếu entitlement hoặc Keychain chưa mở khoá.
+    @discardableResult
+    private static func save(_ value: String) -> Bool {
         delete()
         var attributes = baseQuery
         attributes[kSecValueData as String] = Data(value.utf8)
         // Đọc được sau lần mở khoá đầu tiên (app vẫn đọc được khi được đánh thức nền); không chuyển sang máy khác khi restore.
         attributes[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        SecItemAdd(attributes as CFDictionary, nil)
+        let status = SecItemAdd(attributes as CFDictionary, nil)
+        guard status == errSecSuccess else {
+            logger.error("Không ghi được deviceID vào Keychain, OSStatus=\(status, privacy: .public)")
+            return false
+        }
+        return true
     }
 }

@@ -22,6 +22,7 @@ final class CTLAppLifecycleTracker {
     }
 
     let linkWindow: Duration
+    let linkPolicy: CTLDeepLink.Policy
     private let now: () -> Date
     private let makeOpen: (CTLDeepLink?) -> CTLAppOpenValues
     private let makeResume: (Int64?, CTLDeepLink?) -> CTLResumeValues
@@ -39,6 +40,7 @@ final class CTLAppLifecycleTracker {
 
     init(
         linkWindow: Duration = .milliseconds(400),
+        linkPolicy: CTLDeepLink.Policy = .demo,
         now: @escaping () -> Date = Date.init,
         makeOpen: @escaping (CTLDeepLink?) -> CTLAppOpenValues,
         makeResume: @escaping (Int64?, CTLDeepLink?) -> CTLResumeValues,
@@ -46,6 +48,7 @@ final class CTLAppLifecycleTracker {
         sendResume: @escaping (CTLResumeValues) -> Void
     ) {
         self.linkWindow = linkWindow
+        self.linkPolicy = linkPolicy
         self.now = now
         self.makeOpen = makeOpen
         self.makeResume = makeResume
@@ -72,13 +75,16 @@ final class CTLAppLifecycleTracker {
     }
 
     /// App được mở / đưa lên tiền cảnh bằng link (cả `onOpenURL` lẫn `onContinueUserActivity` đều gọi vào đây).
+    ///
+    /// Link ngoài `CTLDeepLink.Policy` (scheme/host lạ) bị bỏ qua hoàn toàn: không gắn vào `app_open` và không sinh
+    /// `resume_app`, để app khác không chèn được URL / mã click giả vào event.
     func receive(url: URL) {
+        guard let link = CTLDeepLink(url: url, policy: linkPolicy) else { return }
         // SwiftUI có thể báo cùng một link qua cả hai đường: bỏ qua bản trùng trong 1 giây.
         let time = now()
         if let lastLink, lastLink.url == url.absoluteString, time.timeIntervalSince(lastLink.at) < 1 { return }
         lastLink = (url.absoluteString, time)
 
-        let link = CTLDeepLink(url: url)
         if pending != nil || !hasOpened {
             pendingLink = link        // gắn vào app_open/resume_app đang chờ (hoặc sắp có)
             if pending != nil, windowElapsed { fire() }

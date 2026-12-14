@@ -282,20 +282,26 @@ nonisolated struct CTLContentInfo: Sendable {
   /// Nguồn / màn hình trước đó dẫn user tới trang hiện tại
   var referer: String = String()
 
-  /// ID chuyên mục / danh mục nội dung
-  var categoryID: String = String()
-
   /// ID khối hiển thị (box/widget) trên giao diện
   var boxID: String = String()
 
-  /// ID bài viết
-  var postID: String = String()
+  /// ID thẻ gắn (tag) của nội dung
+  var tagID: String = String()
+
+  /// ID chuyên mục / danh mục nội dung
+  var categoryID: String = String()
 
   /// ID sản phẩm / đối tượng cụ thể (nếu khác post_id)
   var itemID: String = String()
 
-  /// ID thẻ gắn (tag) của nội dung
-  var tagID: String = String()
+  /// ID bài viết
+  var postID: String = String()
+
+  /// ID nhóm
+  var groupID: String = String()
+
+  /// ID bảng / board
+  var boardID: String = String()
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -311,11 +317,14 @@ nonisolated struct CTLAdInfo: Sendable {
   /// ID phiên gọi quảng cáo, dùng để nối chuỗi: Request -> Impression -> Click
   var requestID: String = String()
 
+  /// ID mẫu quảng cáo (banner)
+  var bannerID: String = String()
+
   /// ID chiến dịch quảng cáo
   var campaignID: String = String()
 
-  /// ID mẫu quảng cáo (banner / creative)
-  var bannerID: String = String()
+  /// ID creative
+  var creativeID: String = String()
 
   /// ID vị trí đặt quảng cáo (ad slot / zone)
   var zoneID: Int64 = 0
@@ -323,23 +332,23 @@ nonisolated struct CTLAdInfo: Sendable {
   /// ID đối tác đấu giá quảng cáo (Demand-Side Platform)
   var dspID: String = String()
 
-  /// Loại quảng cáo (banner, native, video, interstitial...)
-  var adType: UInt32 = 0
+  /// Loại quảng cáo (aType: banner, native, video, interstitial...)
+  var adType: Int32 = 0
 
-  /// Giá trúng thầu / doanh thu quảng cáo (nhân 10^6 để tránh sai số thập phân)
-  var priceMicros: Int64 = 0
-
-  /// Tỷ lệ diện tích quảng cáo hiển thị trên màn hình (từ 0.0 đến 1.0)
-  var adViewability: Float = 0
-
-  /// Mức âm lượng khi phát quảng cáo (từ 0 đến 100)
-  var adVolume: UInt32 = 0
-
-  /// Tổng độ dài của quảng cáo (áp dụng cho video/audio ads)
-  var adDr: UInt32 = 0
+  /// Tỷ lệ diện tích quảng cáo hiển thị (aview, 0.0 -> 1.0). KHÔNG gửi NaN/Inf
+  var adViewability: Double = 0
 
   /// Thời điểm Ad Server trả quảng cáo về app (Unix ms), dùng đo độ trễ load ads
   var adsTimestampMs: Int64 = 0
+
+  /// Mức âm lượng khi phát quảng cáo (từ 0 đến 100)
+  var adVolume: Int32 = 0
+
+  /// Giá trúng thầu / doanh thu quảng cáo = giá trị thực * 10^6
+  var priceMicros: Int64 = 0
+
+  /// Đơn vị tiền của price_micros (VD: "VND", "USD"), luôn đi kèm price_micros
+  var currency: String = String()
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
 
@@ -359,39 +368,36 @@ nonisolated struct CTLVideoInfo: Sendable {
   var videoPlayID: String = String()
 
   /// Phân biệt loại: video thường, video quảng cáo, audio, video live...
-  var videoTarget: UInt32 = 0
+  var videoTarget: Int32 = 0
+
+  /// Vị trí hiện tại trên thanh thời gian của video (ms)
+  var videoTimestamp: Int32 = 0
 
   /// Loại trình phát (player type) hoặc chế độ phát
-  var pType: UInt32 = 0
+  var pType: Int32 = 0
 
   /// Tổng độ dài của video (dur)
-  var duration: UInt64 = 0
-
-  /// Vị trí hiện tại đang phát trên thanh thời gian của video (ms)
-  var videoPositionMs: UInt32 = 0
-
-  /// Thời lượng thực tế user đã xem video
-  var ctime: UInt32 = 0
+  var duration: Int64 = 0
 
   /// Mốc thời gian gửi log định kỳ (poll duration)
-  var pdu: UInt64 = 0
+  var pdu: Int64 = 0
 
   /// Băng thông mạng đo được khi tải video (bw)
-  var bandwidth: UInt64 = 0
+  var bandwidth: Int64 = 0
 
   /// Thời gian chờ để bắt đầu phát khung hình đầu tiên (Time To Start)
-  var tts: UInt64 = 0
+  var tts: Int64 = 0
 
   /// Dung lượng dữ liệu video đã tải
-  var size: UInt64 = 0
+  var size: Int64 = 0
 
   /// Số khung hình bị rớt (giật/lag) trong quá trình phát
-  var dropFrame: UInt32 = 0
+  var dropFrame: Int32 = 0
 
   /// Thông số hiệu năng phát (average playback / buffer)
-  var apb: UInt64 = 0
+  var apb: Int64 = 0
 
-  /// Mã lỗi trình phát nếu có (dùng sint32 để tối ưu nếu mã lỗi là số âm)
+  /// Mã lỗi trình phát nếu có
   var errorCode: Int32 = 0
 
   var unknownFields = SwiftProtobuf.UnknownStorage()
@@ -774,7 +780,7 @@ nonisolated extension CTLTrackingEvent: SwiftProtobuf.Message, SwiftProtobuf._Me
 
 nonisolated extension CTLContentInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".ContentInfo"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}page_id\0\u{3}page_load_id\0\u{1}referer\0\u{3}category_id\0\u{3}box_id\0\u{3}post_id\0\u{3}item_id\0\u{3}tag_id\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}page_id\0\u{3}page_load_id\0\u{1}referer\0\u{3}box_id\0\u{3}tag_id\0\u{3}category_id\0\u{3}item_id\0\u{3}post_id\0\u{3}group_id\0\u{3}board_id\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -785,11 +791,13 @@ nonisolated extension CTLContentInfo: SwiftProtobuf.Message, SwiftProtobuf._Mess
       case 1: try { try decoder.decodeSingularStringField(value: &self.pageID) }()
       case 2: try { try decoder.decodeSingularInt64Field(value: &self.pageLoadID) }()
       case 3: try { try decoder.decodeSingularStringField(value: &self.referer) }()
-      case 4: try { try decoder.decodeSingularStringField(value: &self.categoryID) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.boxID) }()
-      case 6: try { try decoder.decodeSingularStringField(value: &self.postID) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.boxID) }()
+      case 5: try { try decoder.decodeSingularStringField(value: &self.tagID) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.categoryID) }()
       case 7: try { try decoder.decodeSingularStringField(value: &self.itemID) }()
-      case 8: try { try decoder.decodeSingularStringField(value: &self.tagID) }()
+      case 8: try { try decoder.decodeSingularStringField(value: &self.postID) }()
+      case 9: try { try decoder.decodeSingularStringField(value: &self.groupID) }()
+      case 10: try { try decoder.decodeSingularStringField(value: &self.boardID) }()
       default: break
       }
     }
@@ -805,20 +813,26 @@ nonisolated extension CTLContentInfo: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if !self.referer.isEmpty {
       try visitor.visitSingularStringField(value: self.referer, fieldNumber: 3)
     }
-    if !self.categoryID.isEmpty {
-      try visitor.visitSingularStringField(value: self.categoryID, fieldNumber: 4)
-    }
     if !self.boxID.isEmpty {
-      try visitor.visitSingularStringField(value: self.boxID, fieldNumber: 5)
+      try visitor.visitSingularStringField(value: self.boxID, fieldNumber: 4)
     }
-    if !self.postID.isEmpty {
-      try visitor.visitSingularStringField(value: self.postID, fieldNumber: 6)
+    if !self.tagID.isEmpty {
+      try visitor.visitSingularStringField(value: self.tagID, fieldNumber: 5)
+    }
+    if !self.categoryID.isEmpty {
+      try visitor.visitSingularStringField(value: self.categoryID, fieldNumber: 6)
     }
     if !self.itemID.isEmpty {
       try visitor.visitSingularStringField(value: self.itemID, fieldNumber: 7)
     }
-    if !self.tagID.isEmpty {
-      try visitor.visitSingularStringField(value: self.tagID, fieldNumber: 8)
+    if !self.postID.isEmpty {
+      try visitor.visitSingularStringField(value: self.postID, fieldNumber: 8)
+    }
+    if !self.groupID.isEmpty {
+      try visitor.visitSingularStringField(value: self.groupID, fieldNumber: 9)
+    }
+    if !self.boardID.isEmpty {
+      try visitor.visitSingularStringField(value: self.boardID, fieldNumber: 10)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -827,11 +841,13 @@ nonisolated extension CTLContentInfo: SwiftProtobuf.Message, SwiftProtobuf._Mess
     if lhs.pageID != rhs.pageID {return false}
     if lhs.pageLoadID != rhs.pageLoadID {return false}
     if lhs.referer != rhs.referer {return false}
-    if lhs.categoryID != rhs.categoryID {return false}
     if lhs.boxID != rhs.boxID {return false}
-    if lhs.postID != rhs.postID {return false}
-    if lhs.itemID != rhs.itemID {return false}
     if lhs.tagID != rhs.tagID {return false}
+    if lhs.categoryID != rhs.categoryID {return false}
+    if lhs.itemID != rhs.itemID {return false}
+    if lhs.postID != rhs.postID {return false}
+    if lhs.groupID != rhs.groupID {return false}
+    if lhs.boardID != rhs.boardID {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -839,7 +855,7 @@ nonisolated extension CTLContentInfo: SwiftProtobuf.Message, SwiftProtobuf._Mess
 
 nonisolated extension CTLAdInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".AdInfo"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{3}campaign_id\0\u{3}banner_id\0\u{3}zone_id\0\u{3}dsp_id\0\u{3}ad_type\0\u{3}price_micros\0\u{3}ad_viewability\0\u{3}ad_volume\0\u{3}ad_dr\0\u{3}ads_timestamp_ms\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}request_id\0\u{3}banner_id\0\u{3}campaign_id\0\u{3}creative_id\0\u{3}zone_id\0\u{3}dsp_id\0\u{3}ad_type\0\u{3}ad_viewability\0\u{3}ads_timestamp_ms\0\u{3}ad_volume\0\u{3}price_micros\0\u{1}currency\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -848,16 +864,17 @@ nonisolated extension CTLAdInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
       // enabled. https://github.com/apple/swift-protobuf/issues/1034
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.requestID) }()
-      case 2: try { try decoder.decodeSingularStringField(value: &self.campaignID) }()
-      case 3: try { try decoder.decodeSingularStringField(value: &self.bannerID) }()
-      case 4: try { try decoder.decodeSingularInt64Field(value: &self.zoneID) }()
-      case 5: try { try decoder.decodeSingularStringField(value: &self.dspID) }()
-      case 6: try { try decoder.decodeSingularUInt32Field(value: &self.adType) }()
-      case 7: try { try decoder.decodeSingularInt64Field(value: &self.priceMicros) }()
-      case 8: try { try decoder.decodeSingularFloatField(value: &self.adViewability) }()
-      case 9: try { try decoder.decodeSingularUInt32Field(value: &self.adVolume) }()
-      case 10: try { try decoder.decodeSingularUInt32Field(value: &self.adDr) }()
-      case 11: try { try decoder.decodeSingularInt64Field(value: &self.adsTimestampMs) }()
+      case 2: try { try decoder.decodeSingularStringField(value: &self.bannerID) }()
+      case 3: try { try decoder.decodeSingularStringField(value: &self.campaignID) }()
+      case 4: try { try decoder.decodeSingularStringField(value: &self.creativeID) }()
+      case 5: try { try decoder.decodeSingularInt64Field(value: &self.zoneID) }()
+      case 6: try { try decoder.decodeSingularStringField(value: &self.dspID) }()
+      case 7: try { try decoder.decodeSingularInt32Field(value: &self.adType) }()
+      case 8: try { try decoder.decodeSingularDoubleField(value: &self.adViewability) }()
+      case 9: try { try decoder.decodeSingularInt64Field(value: &self.adsTimestampMs) }()
+      case 10: try { try decoder.decodeSingularInt32Field(value: &self.adVolume) }()
+      case 11: try { try decoder.decodeSingularInt64Field(value: &self.priceMicros) }()
+      case 12: try { try decoder.decodeSingularStringField(value: &self.currency) }()
       default: break
       }
     }
@@ -867,51 +884,55 @@ nonisolated extension CTLAdInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
     if !self.requestID.isEmpty {
       try visitor.visitSingularStringField(value: self.requestID, fieldNumber: 1)
     }
-    if !self.campaignID.isEmpty {
-      try visitor.visitSingularStringField(value: self.campaignID, fieldNumber: 2)
-    }
     if !self.bannerID.isEmpty {
-      try visitor.visitSingularStringField(value: self.bannerID, fieldNumber: 3)
+      try visitor.visitSingularStringField(value: self.bannerID, fieldNumber: 2)
+    }
+    if !self.campaignID.isEmpty {
+      try visitor.visitSingularStringField(value: self.campaignID, fieldNumber: 3)
+    }
+    if !self.creativeID.isEmpty {
+      try visitor.visitSingularStringField(value: self.creativeID, fieldNumber: 4)
     }
     if self.zoneID != 0 {
-      try visitor.visitSingularInt64Field(value: self.zoneID, fieldNumber: 4)
+      try visitor.visitSingularInt64Field(value: self.zoneID, fieldNumber: 5)
     }
     if !self.dspID.isEmpty {
-      try visitor.visitSingularStringField(value: self.dspID, fieldNumber: 5)
+      try visitor.visitSingularStringField(value: self.dspID, fieldNumber: 6)
     }
     if self.adType != 0 {
-      try visitor.visitSingularUInt32Field(value: self.adType, fieldNumber: 6)
-    }
-    if self.priceMicros != 0 {
-      try visitor.visitSingularInt64Field(value: self.priceMicros, fieldNumber: 7)
+      try visitor.visitSingularInt32Field(value: self.adType, fieldNumber: 7)
     }
     if self.adViewability.bitPattern != 0 {
-      try visitor.visitSingularFloatField(value: self.adViewability, fieldNumber: 8)
-    }
-    if self.adVolume != 0 {
-      try visitor.visitSingularUInt32Field(value: self.adVolume, fieldNumber: 9)
-    }
-    if self.adDr != 0 {
-      try visitor.visitSingularUInt32Field(value: self.adDr, fieldNumber: 10)
+      try visitor.visitSingularDoubleField(value: self.adViewability, fieldNumber: 8)
     }
     if self.adsTimestampMs != 0 {
-      try visitor.visitSingularInt64Field(value: self.adsTimestampMs, fieldNumber: 11)
+      try visitor.visitSingularInt64Field(value: self.adsTimestampMs, fieldNumber: 9)
+    }
+    if self.adVolume != 0 {
+      try visitor.visitSingularInt32Field(value: self.adVolume, fieldNumber: 10)
+    }
+    if self.priceMicros != 0 {
+      try visitor.visitSingularInt64Field(value: self.priceMicros, fieldNumber: 11)
+    }
+    if !self.currency.isEmpty {
+      try visitor.visitSingularStringField(value: self.currency, fieldNumber: 12)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
 
   static func ==(lhs: CTLAdInfo, rhs: CTLAdInfo) -> Bool {
     if lhs.requestID != rhs.requestID {return false}
-    if lhs.campaignID != rhs.campaignID {return false}
     if lhs.bannerID != rhs.bannerID {return false}
+    if lhs.campaignID != rhs.campaignID {return false}
+    if lhs.creativeID != rhs.creativeID {return false}
     if lhs.zoneID != rhs.zoneID {return false}
     if lhs.dspID != rhs.dspID {return false}
     if lhs.adType != rhs.adType {return false}
-    if lhs.priceMicros != rhs.priceMicros {return false}
     if lhs.adViewability != rhs.adViewability {return false}
-    if lhs.adVolume != rhs.adVolume {return false}
-    if lhs.adDr != rhs.adDr {return false}
     if lhs.adsTimestampMs != rhs.adsTimestampMs {return false}
+    if lhs.adVolume != rhs.adVolume {return false}
+    if lhs.priceMicros != rhs.priceMicros {return false}
+    if lhs.currency != rhs.currency {return false}
     if lhs.unknownFields != rhs.unknownFields {return false}
     return true
   }
@@ -919,7 +940,7 @@ nonisolated extension CTLAdInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageIm
 
 nonisolated extension CTLVideoInfo: SwiftProtobuf.Message, SwiftProtobuf._MessageImplementationBase, SwiftProtobuf._ProtoNameProviding {
   static let protoMessageName: String = _protobuf_package + ".VideoInfo"
-  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}video_id\0\u{3}video_play_id\0\u{3}video_target\0\u{3}p_type\0\u{1}duration\0\u{3}video_position_ms\0\u{1}ctime\0\u{1}pdu\0\u{1}bandwidth\0\u{1}tts\0\u{1}size\0\u{3}drop_frame\0\u{1}apb\0\u{3}error_code\0")
+  static let _protobuf_nameMap = SwiftProtobuf._NameMap(bytecode: "\0\u{3}video_id\0\u{3}video_play_id\0\u{3}video_target\0\u{3}video_timestamp\0\u{3}p_type\0\u{1}duration\0\u{1}pdu\0\u{1}bandwidth\0\u{1}tts\0\u{1}size\0\u{3}drop_frame\0\u{1}apb\0\u{3}error_code\0")
 
   mutating func decodeMessage<D: SwiftProtobuf.Decoder>(decoder: inout D) throws {
     while let fieldNumber = try decoder.nextFieldNumber() {
@@ -929,18 +950,17 @@ nonisolated extension CTLVideoInfo: SwiftProtobuf.Message, SwiftProtobuf._Messag
       switch fieldNumber {
       case 1: try { try decoder.decodeSingularStringField(value: &self.videoID) }()
       case 2: try { try decoder.decodeSingularStringField(value: &self.videoPlayID) }()
-      case 3: try { try decoder.decodeSingularUInt32Field(value: &self.videoTarget) }()
-      case 4: try { try decoder.decodeSingularUInt32Field(value: &self.pType) }()
-      case 5: try { try decoder.decodeSingularUInt64Field(value: &self.duration) }()
-      case 6: try { try decoder.decodeSingularUInt32Field(value: &self.videoPositionMs) }()
-      case 7: try { try decoder.decodeSingularUInt32Field(value: &self.ctime) }()
-      case 8: try { try decoder.decodeSingularUInt64Field(value: &self.pdu) }()
-      case 9: try { try decoder.decodeSingularUInt64Field(value: &self.bandwidth) }()
-      case 10: try { try decoder.decodeSingularUInt64Field(value: &self.tts) }()
-      case 11: try { try decoder.decodeSingularUInt64Field(value: &self.size) }()
-      case 12: try { try decoder.decodeSingularUInt32Field(value: &self.dropFrame) }()
-      case 13: try { try decoder.decodeSingularUInt64Field(value: &self.apb) }()
-      case 14: try { try decoder.decodeSingularSInt32Field(value: &self.errorCode) }()
+      case 3: try { try decoder.decodeSingularInt32Field(value: &self.videoTarget) }()
+      case 4: try { try decoder.decodeSingularInt32Field(value: &self.videoTimestamp) }()
+      case 5: try { try decoder.decodeSingularInt32Field(value: &self.pType) }()
+      case 6: try { try decoder.decodeSingularInt64Field(value: &self.duration) }()
+      case 7: try { try decoder.decodeSingularInt64Field(value: &self.pdu) }()
+      case 8: try { try decoder.decodeSingularInt64Field(value: &self.bandwidth) }()
+      case 9: try { try decoder.decodeSingularInt64Field(value: &self.tts) }()
+      case 10: try { try decoder.decodeSingularInt64Field(value: &self.size) }()
+      case 11: try { try decoder.decodeSingularInt32Field(value: &self.dropFrame) }()
+      case 12: try { try decoder.decodeSingularInt64Field(value: &self.apb) }()
+      case 13: try { try decoder.decodeSingularInt32Field(value: &self.errorCode) }()
       default: break
       }
     }
@@ -954,40 +974,37 @@ nonisolated extension CTLVideoInfo: SwiftProtobuf.Message, SwiftProtobuf._Messag
       try visitor.visitSingularStringField(value: self.videoPlayID, fieldNumber: 2)
     }
     if self.videoTarget != 0 {
-      try visitor.visitSingularUInt32Field(value: self.videoTarget, fieldNumber: 3)
+      try visitor.visitSingularInt32Field(value: self.videoTarget, fieldNumber: 3)
+    }
+    if self.videoTimestamp != 0 {
+      try visitor.visitSingularInt32Field(value: self.videoTimestamp, fieldNumber: 4)
     }
     if self.pType != 0 {
-      try visitor.visitSingularUInt32Field(value: self.pType, fieldNumber: 4)
+      try visitor.visitSingularInt32Field(value: self.pType, fieldNumber: 5)
     }
     if self.duration != 0 {
-      try visitor.visitSingularUInt64Field(value: self.duration, fieldNumber: 5)
-    }
-    if self.videoPositionMs != 0 {
-      try visitor.visitSingularUInt32Field(value: self.videoPositionMs, fieldNumber: 6)
-    }
-    if self.ctime != 0 {
-      try visitor.visitSingularUInt32Field(value: self.ctime, fieldNumber: 7)
+      try visitor.visitSingularInt64Field(value: self.duration, fieldNumber: 6)
     }
     if self.pdu != 0 {
-      try visitor.visitSingularUInt64Field(value: self.pdu, fieldNumber: 8)
+      try visitor.visitSingularInt64Field(value: self.pdu, fieldNumber: 7)
     }
     if self.bandwidth != 0 {
-      try visitor.visitSingularUInt64Field(value: self.bandwidth, fieldNumber: 9)
+      try visitor.visitSingularInt64Field(value: self.bandwidth, fieldNumber: 8)
     }
     if self.tts != 0 {
-      try visitor.visitSingularUInt64Field(value: self.tts, fieldNumber: 10)
+      try visitor.visitSingularInt64Field(value: self.tts, fieldNumber: 9)
     }
     if self.size != 0 {
-      try visitor.visitSingularUInt64Field(value: self.size, fieldNumber: 11)
+      try visitor.visitSingularInt64Field(value: self.size, fieldNumber: 10)
     }
     if self.dropFrame != 0 {
-      try visitor.visitSingularUInt32Field(value: self.dropFrame, fieldNumber: 12)
+      try visitor.visitSingularInt32Field(value: self.dropFrame, fieldNumber: 11)
     }
     if self.apb != 0 {
-      try visitor.visitSingularUInt64Field(value: self.apb, fieldNumber: 13)
+      try visitor.visitSingularInt64Field(value: self.apb, fieldNumber: 12)
     }
     if self.errorCode != 0 {
-      try visitor.visitSingularSInt32Field(value: self.errorCode, fieldNumber: 14)
+      try visitor.visitSingularInt32Field(value: self.errorCode, fieldNumber: 13)
     }
     try unknownFields.traverse(visitor: &visitor)
   }
@@ -996,10 +1013,9 @@ nonisolated extension CTLVideoInfo: SwiftProtobuf.Message, SwiftProtobuf._Messag
     if lhs.videoID != rhs.videoID {return false}
     if lhs.videoPlayID != rhs.videoPlayID {return false}
     if lhs.videoTarget != rhs.videoTarget {return false}
+    if lhs.videoTimestamp != rhs.videoTimestamp {return false}
     if lhs.pType != rhs.pType {return false}
     if lhs.duration != rhs.duration {return false}
-    if lhs.videoPositionMs != rhs.videoPositionMs {return false}
-    if lhs.ctime != rhs.ctime {return false}
     if lhs.pdu != rhs.pdu {return false}
     if lhs.bandwidth != rhs.bandwidth {return false}
     if lhs.tts != rhs.tts {return false}

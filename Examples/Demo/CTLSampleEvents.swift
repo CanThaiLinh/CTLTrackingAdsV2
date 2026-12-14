@@ -5,7 +5,7 @@ import SwiftProtobuf
 // CÁC EVENT MẪU cho app host (Install Guide, mục "Event mẫu").
 //
 // - `CTLTrackingEvent` / `CTLDeviceContext` nằm trong `AppInstall.pb.swift`.
-//   `ctlMakeTrackedEvent` và `applyCTLContext(_:)` nằm trong `CTLTrackingContext+Proto.swift` (cũng được gửi kèm).
+//   `ctlMakeTrackedEvent` và `applyCTLContext(_:)` nằm trong `CTLTrackingContext+Proto.swift`.
 // - Mã `event_id` / `log_type` do team data quy định. Các số dưới
 //   đây chỉ là VÍ DỤ, hãy thay bằng mã thật.
 // - Mỗi event có 2 hàm: `make…` (thuần: dựng từ context + identity, dễ test) và `track…` (gọi SDK).
@@ -21,9 +21,11 @@ enum CTLSampleEventID: UInt32 {
     case pageView = 3        // view_post
     case flipTopic = 11
     case error = 13
-    case login = 14
+    case login = 3004        // login_success
+    case logout = 3005
     case adImpression = 20
     case adClick = 21
+    case apiError = 29
     case videoPlay = 30
 }
 
@@ -44,13 +46,14 @@ enum CTLSampleEvents {
         _ logType: CTLSampleLogType,
         _ context: CTLTrackingContext,
         _ identity: CTLHostIdentity,
+        sign: Bool = false,
         _ fill: (inout CTLTrackingEvent) -> Void = { _ in }
     ) throws -> CTLTrackedEvent {
         var event = CTLTrackingEvent()
         event.eventID = id.rawValue
         event.logType = logType.rawValue
         fill(&event)
-        return try ctlMakeTrackedEvent(event, context: context, identity: identity)
+        return try ctlMakeTrackedEvent(event, context: context, identity: identity, sign: sign)
     }
 
     // MARK: - 1. Mở app (event_id 1, log_type 1) và 1b. Resume app (event_id 12)
@@ -59,7 +62,7 @@ enum CTLSampleEvents {
     static func makeAppOpen(
         _ values: CTLAppOpenValues, _ context: CTLTrackingContext, _ identity: CTLHostIdentity
     ) throws -> CTLTrackedEvent {
-        try build(.appOpen, .appBehavior, context, identity) {
+        try build(.appOpen, .appBehavior, context, identity, sign: true) {
             $0.extra = [
                 "isFirstOpen": String(values.isFirstOpen),
                 "isReinstall": String(values.isReinstall),
@@ -143,18 +146,18 @@ enum CTLSampleEvents {
     // MARK: - 4. Xem video
 
     static func makeVideoPlay(
-        videoID: String, videoPlayID: String, positionMs: UInt32, durationMs: UInt64,
+        videoID: String, videoPlayID: String, positionMs: Int32, durationMs: Int64,
         _ context: CTLTrackingContext, _ identity: CTLHostIdentity
     ) throws -> CTLTrackedEvent {
         try build(.videoPlay, .video, context, identity) {
             $0.video.videoID = videoID
             $0.video.videoPlayID = videoPlayID
-            $0.video.videoPositionMs = positionMs
+            $0.video.videoTimestamp = positionMs     // vị trí đang phát (ms)
             $0.video.duration = durationMs
         }
     }
 
-    static func trackVideoPlay(videoID: String, videoPlayID: String, positionMs: UInt32, durationMs: UInt64) {
+    static func trackVideoPlay(videoID: String, videoPlayID: String, positionMs: Int32, durationMs: Int64) {
         let identity = CTLHostIdentityStore.current
         CTLTrackingAds.shared.track {
             try makeVideoPlay(videoID: videoID, videoPlayID: videoPlayID, positionMs: positionMs, durationMs: durationMs, $0, identity)
@@ -163,7 +166,10 @@ enum CTLSampleEvents {
 
     // MARK: - 5 & 6. Quảng cáo hiển thị / nhấn
 
-    /// `price` theo đơn vị thực (VD 1500 VND); proto lưu `price_micros` = giá × 1.000.000.
+    /// Đơn vị tiền mặc định đi kèm `price_micros` (spec: `price_micros` luôn kèm `currency`).
+    static let defaultCurrency = "VND"
+
+    /// `price_micros` = giá thực × 1.000.000 (VD 1500 VND → 1_500_000_000), luôn gửi kèm `currency`.
     private static func fillAd(
         _ event: inout CTLTrackingEvent, requestID: String, bannerID: String, campaignID: String, zoneID: Int64,
         dspID: String, priceMicros: Int64
@@ -174,16 +180,24 @@ enum CTLSampleEvents {
         event.ad.zoneID = zoneID
         event.ad.dspID = dspID
         event.ad.priceMicros = priceMicros
+        if priceMicros != 0 { event.ad.currency = defaultCurrency }
+    }
+
+    /// `ad_viewability` hợp lệ: số hữu hạn trong 0.0 → 1.0. NaN/Inf làm server trả 500 cho CẢ batch, nên quy về 0;
+    /// giá trị ngoài khoảng được kẹp vào khoảng.
+    static func sanitizedViewability(_ value: Double) -> Double {
+        guard value.isFinite else { return 0 }
+        return min(max(value, 0), 1)
     }
 
     static func makeAdImpression(
         requestID: String, bannerID: String, campaignID: String, zoneID: Int64, dspID: String, priceMicros: Int64 = 0,
-        _ context: CTLTrackingContext, _ identity: CTLHostIdentity
+        viewability: Double = 1.0, _ context: CTLTrackingContext, _ identity: CTLHostIdentity
     ) throws -> CTLTrackedEvent {
         try build(.adImpression, .ad, context, identity) {
             fillAd(&$0, requestID: requestID, bannerID: bannerID, campaignID: campaignID, zoneID: zoneID, dspID: dspID, priceMicros: priceMicros)
             $0.ad.adsTimestampMs = context.timestamp     // thời điểm quảng cáo hiển thị
-            $0.ad.adViewability = 1.0                    // 0.0 → 1.0
+            $0.ad.adViewability = sanitizedViewability(viewability)
         }
     }
 
@@ -197,13 +211,14 @@ enum CTLSampleEvents {
     }
 
     static func trackAdImpression(
-        requestID: String, bannerID: String, campaignID: String, zoneID: Int64, dspID: String, priceMicros: Int64 = 0
+        requestID: String, bannerID: String, campaignID: String, zoneID: Int64, dspID: String, priceMicros: Int64 = 0,
+        viewability: Double = 1.0
     ) {
         let identity = CTLHostIdentityStore.current
         CTLTrackingAds.shared.track {
             try makeAdImpression(
                 requestID: requestID, bannerID: bannerID, campaignID: campaignID, zoneID: zoneID, dspID: dspID,
-                priceMicros: priceMicros, $0, identity)
+                priceMicros: priceMicros, viewability: viewability, $0, identity)
         }
     }
 
@@ -218,30 +233,57 @@ enum CTLSampleEvents {
         }
     }
 
-    // MARK: - 7. Lỗi
+    // MARK: - 7. Lỗi (event_id 13: stacktrace) và 7b. Lỗi API (event_id 29: request / response)
+    //
+    // Spec: các trường văn bản dài của event lỗi (`stacktrace`, `request`, `response`) cắt tối đa 4 KB mỗi trường để một
+    // event không làm rớt cả `LogBatch`. SDK không biết schema nên app host tự cắt bằng `CTLPayloadLimit.truncate`.
+    // Proto chưa có field riêng: tạm đặt vào `extra` (tên key là ví dụ, thay bằng key team data quy định).
 
     static func makeError(
-        code: Int32, message: String, _ context: CTLTrackingContext, _ identity: CTLHostIdentity
+        code: Int32, message: String, stacktrace: String = "", _ context: CTLTrackingContext, _ identity: CTLHostIdentity
     ) throws -> CTLTrackedEvent {
         try build(.error, .error, context, identity) {
             $0.video.errorCode = code
-            $0.extra["message"] = message
+            $0.extra["message"] = CTLPayloadLimit.truncate(message)
+            if !stacktrace.isEmpty { $0.extra["stacktrace"] = CTLPayloadLimit.truncate(stacktrace) }
         }
     }
 
-    static func trackError(code: Int32, message: String) {
+    /// `stacktrace` nên chụp sẵn ở nơi phát sinh lỗi (VD `Thread.callStackSymbols.joined(separator: "\n")`).
+    static func trackError(code: Int32, message: String, stacktrace: String = "") {
         let identity = CTLHostIdentityStore.current
-        CTLTrackingAds.shared.track { try makeError(code: code, message: message, $0, identity) }
+        CTLTrackingAds.shared.track { try makeError(code: code, message: message, stacktrace: stacktrace, $0, identity) }
+    }
+
+    static func makeAPIError(
+        code: Int32, request: String, response: String, _ context: CTLTrackingContext, _ identity: CTLHostIdentity
+    ) throws -> CTLTrackedEvent {
+        try build(.apiError, .error, context, identity) {
+            $0.video.errorCode = code
+            $0.extra["request"] = CTLPayloadLimit.truncate(request)
+            $0.extra["response"] = CTLPayloadLimit.truncate(response)
+        }
+    }
+
+    /// Lỗi khi gọi API của app: `request` / `response` là bản text (URL, header, body…) do app host tự dựng.
+    static func trackAPIError(code: Int32, request: String, response: String) {
+        let identity = CTLHostIdentityStore.current
+        CTLTrackingAds.shared.track { try makeAPIError(code: code, request: request, response: response, $0, identity) }
     }
 
     // MARK: - 8. Đăng nhập / đăng xuất (đổi user → gửi ngay)
 
-    /// Event đăng nhập mang context của user MỚI.
+    /// `login_success` (3004): mang context của user MỚI, có chữ ký `extra["sig"]` (spec 2.5).
     static func makeLogin(_ context: CTLTrackingContext, _ identity: CTLHostIdentity) throws -> CTLTrackedEvent {
-        try build(.login, .appBehavior, context, identity)
+        try build(.login, .appBehavior, context, identity, sign: true)
     }
 
-    /// Đổi user (rỗng = đăng xuất) rồi ghi event đăng nhập.
+    /// `logout` (3005): mang `user_id` rỗng. Spec không yêu cầu chữ ký cho event này.
+    static func makeLogout(_ context: CTLTrackingContext, _ identity: CTLHostIdentity) throws -> CTLTrackedEvent {
+        try build(.logout, .appBehavior, context, identity)
+    }
+
+    /// Đổi user rồi ghi event: `userID` khác rỗng → `login_success` (3004), rỗng → `logout` (3005).
     ///
     /// Các event đã add trước đó giữ nguyên context của user cũ (SDK lưu context kèm từng event) nên được gửi với
     /// đúng `user_id` cũ; event mới mang `user_id` mới. `isForceSend: true` → SDK gửi gấp cả hai nhóm, không đợi
@@ -249,6 +291,10 @@ enum CTLSampleEvents {
     static func trackLogin(userID: String) {
         CTLHostIdentityStore.update { $0.userID = userID }
         let identity = CTLHostIdentityStore.current
-        CTLTrackingAds.shared.track(isForceSend: true) { try makeLogin($0, identity) }
+        if userID.isEmpty {
+            CTLTrackingAds.shared.track(isForceSend: true) { try makeLogout($0, identity) }
+        } else {
+            CTLTrackingAds.shared.track(isForceSend: true) { try makeLogin($0, identity) }
+        }
     }
 }

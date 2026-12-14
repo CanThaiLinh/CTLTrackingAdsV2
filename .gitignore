@@ -4,3 +4,6 @@
 /Package.resolved
 xcuserdata/
 DerivedData/
+
+# Secret ký event của Demo. Mẫu: Examples/Config/Secrets.example.xcconfig
+Examples/Config/Secrets.xcconfig
