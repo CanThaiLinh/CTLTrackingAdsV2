@@ -139,8 +139,6 @@ final class CTLDemoViewModel: ObservableObject {
                 }
             )
             lifecycle?.sceneDidBecomeActive()
-            // Chỉ để test tự động: giả lập app khởi động bằng link (`-CTLLaunchURL <url>`), link đến ngay sau khi scene active
-            // giống `onOpenURL` thật.
             if let raw = UserDefaults.standard.string(forKey: "CTLLaunchURL"), let url = URL(string: raw) {
                 handleIncomingURL(url)
             }
@@ -200,7 +198,6 @@ final class CTLDemoViewModel: ObservableObject {
             event.logType = CTLSampleLogType.appBehavior.rawValue
             event.content.itemID = "item-\(counter)"
             event.content.pageID = "demo"
-            // Điền UUID + thời gian + mạng + IP (Demo/CTLTrackingContext+Proto.swift) và dựng context thiết bị/user.
             return try ctlMakeTrackedEvent(event, context: context, identity: identity)
         }
         scheduleRefreshPending()
@@ -261,6 +258,7 @@ final class CTLDemoViewModel: ObservableObject {
                     $0.advertisingID = self.advertisingID
                     $0.limitAdTracking = !authorized
                 }
+                CTLAppEnvironment.prefetchAdServicesToken()
                 self.appendLog("ATT status=\(status.rawValue) deviceID=\(self.deviceID) idfa=\(self.advertisingID)")
                 if self.isStarted {
                     CTLTrackingAds.shared.setDeviceID(self.deviceID.isEmpty ? nil : self.deviceID)
@@ -288,9 +286,7 @@ final class CTLDemoViewModel: ObservableObject {
         if defaults.object(forKey: "CTLInterval") != nil { timeInterval = defaults.integer(forKey: "CTLInterval") }
         if let ip = defaults.string(forKey: "CTLHostIP") { hostIP = ip }
         if defaults.object(forKey: "CTLMaxRetry") != nil { maxRetryCount = defaults.integer(forKey: "CTLMaxRetry") }
-        // `-CTLMaxRetry -1` không dùng được: NSUserDefaults coi "-1" là một cờ mới. Dùng cờ riêng cho retry vô hạn.
         if defaults.bool(forKey: "CTLUnlimitedRetry") { maxRetryCount = CTLTrackingConfig.unlimitedRetryCount }
-        // tiền tố test- để team data lọc. Kịch bản "open" dùng deviceID của Keychain để thử đúng luồng thật.
         deviceID = defaults.string(forKey: "CTLDeviceID") ?? (scenario == "open" ? deviceID : "test-AUTO-DEMO-DEVICE")
         advertisingID = defaults.string(forKey: "CTLAdvertisingID") ?? ""
         CTLHostIdentityStore.update {

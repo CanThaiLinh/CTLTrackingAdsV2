@@ -71,8 +71,8 @@ enum CTLSampleEvents {
                 "ifa": values.ifa,
                 "attStatus": String(values.attStatus),
                 "screenScale": String(values.screenScale),
-                "languages": values.languages.joined(separator: ","),   // extra phẳng: nối bằng dấu phẩy
-                "adservicesToken": values.adservicesToken,
+                "languages": values.languages.joined(separator: ","),
+                "adservicesToken": values.attStatus == CTLAppOpenValues.attAuthorized ? values.adservicesToken : "",
                 "pasteboardClickId": values.pasteboardClickID,
             ].merging(CTLDeepLink.extras(for: values.deeplink)) { _, new in new }
         }

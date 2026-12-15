@@ -519,7 +519,7 @@ WindowGroup {
 
 Để deep link chạy cần khai scheme trong Info.plist (`CFBundleURLTypes`; demo dùng `ctldemo`). **Universal link thật cần thêm** Associated Domains (`applinks:<domain của bạn>`) và file `apple-app-site-association` trên domain đó; demo không bật sẵn vì cần domain và provisioning profile của bạn, nên chỉ có nút "Giả lập universal link". Thử deep link: `xcrun simctl openurl booted "ctldemo://checkout?click_id=abc"`.
 
-Lưu ý: `pasteboardClickId` để rỗng vì đọc `UIPasteboard` làm iOS 16+ hiện hộp thoại "Allow Paste"; `adservicesToken` chỉ có trên máy thật. Thông số `app_open` được quy định trong tài liệu tracking do team data cung cấp.
+Lưu ý: `pasteboardClickId` để rỗng vì đọc `UIPasteboard` làm iOS 16+ hiện hộp thoại "Allow Paste"; `adservicesToken` chỉ có trên máy thật và **chỉ lấy, chỉ gửi khi ATT = Authorized** (`attStatus` 3): demo không gọi `AAAttribution.attributionToken()` trước khi người dùng cấp ATT, và `makeAppOpen` gửi chuỗi rỗng nếu `attStatus` khác 3. Thông số `app_open` được quy định trong tài liệu tracking do team data cung cấp.
 
 ---
 

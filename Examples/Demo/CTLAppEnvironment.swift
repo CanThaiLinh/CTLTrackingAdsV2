@@ -51,8 +51,12 @@ enum CTLAppEnvironment {
     nonisolated static let adServicesToken = TokenBox()
 
     static func prefetchAdServicesToken() {
-        #if canImport(AdServices)
         let box = adServicesToken
+        guard ATTrackingManager.trackingAuthorizationStatus == .authorized else {
+            box.set("")
+            return
+        }
+        #if canImport(AdServices)
         Task.detached(priority: .utility) {
             if let token = try? AAAttribution.attributionToken() { box.set(token) }
         }

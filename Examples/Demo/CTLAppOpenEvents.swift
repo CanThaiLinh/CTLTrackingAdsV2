@@ -124,9 +124,14 @@ struct CTLAppOpenValues: Equatable, Sendable {
     var attStatus = 0
     var screenScale = 1.0
     var languages: [String] = []
+    /// Apple Search Ads attribution token (AdServices). Chỉ gửi khi `attStatus == attAuthorized`; trạng thái khác
+    /// thì `app_open` gửi chuỗi rỗng dù trường này có giá trị.
     var adservicesToken = ""
     var pasteboardClickID = ""
     var deeplink: CTLDeepLink?
+
+    /// `ATTrackingManager.AuthorizationStatus.authorized.rawValue`.
+    static let attAuthorized = 3
 }
 
 /// Thông số của event `resume_app` (event_id 12).
