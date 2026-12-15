@@ -50,7 +50,7 @@ let package = Package(
 
 ### Lưu ý khi cài
 
-- **Chỉ dùng SDK từ `1.1.0` trở lên.** Bản `1.0.0` / `1.0.1` không còn được hỗ trợ: URL mặc định của hai bản này là `http://` (không mã hoá), nên deviceID, IP, nhà mạng và event có thể bị đọc hoặc sửa trên đường truyền. Nếu `Package.swift` / `Package.resolved` đang ghim `1.0.x`, nâng lên bản mới nhất.
+- **Chỉ dùng SDK từ `1.2.0` trở lên.** Bản `1.0.0`, `1.0.1`, `1.1.0`, `1.1.1` là version cũ, đã deprecated và không còn được hỗ trợ. Riêng `1.0.0` / `1.0.1`: URL mặc định của hai bản này là `http://` (không mã hoá), nên deviceID, IP, nhà mạng và event có thể bị đọc hoặc sửa trên đường truyền. Nếu `Package.swift` / `Package.resolved` đang ghim bản dưới `1.2.0`, nâng lên bản mới nhất.
 
 - SDK **không phụ thuộc thư viện protobuf nào**. Gói SPM có khai báo `swift-protobuf` (từ `1.42.1`) chỉ để app có sẵn runtime cho file `AppInstall.pb.swift` trong `Examples/` (mục 2.1). Không dùng bản thấp hơn `1.42.0`: các bản đó dính lỗi GHSA-pqw5-vq4g-q5x4 (giải mã chậm bậc hai với input cố ý lặp trường). Nên thêm `swift-protobuf` **trực tiếp** vào target app để tự quản lý phiên bản.
 
