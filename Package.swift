@@ -28,8 +28,8 @@ let package = Package(
     targets: [
         .binaryTarget(
             name: "CTLTrackingAdsV2",
-            url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2/releases/download/1.2.0/CTLTrackingAdsV2.xcframework.zip",
-            checksum: "ef7e416f84fd05b48749563c70491c18bceff83c9c4356ed9084f47c5c351799"
+            url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2/releases/download/1.2.1/CTLTrackingAdsV2.xcframework.zip",
+            checksum: "d4b05c888525d2ea9a0ac0c852925d435ebd5031d6caa889ce56d075f60be4d3"
         ),
         .target(
             name: "CTLTrackingAdsV2Target",

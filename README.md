@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Tên SDK** | **CTLTrackingAdsV2** (`import CTLTrackingAdsV2`) |
-| **Phiên bản hiện tại** | 1.2.0 |
+| **Phiên bản hiện tại** | 1.2.1 |
 | **Dạng phân phối** | `CTLTrackingAdsV2.xcframework` (binary, không có source), qua Swift Package Manager |
 | **Yêu cầu** | Swift, **iOS 17.0+**, Xcode hỗ trợ iOS 17 SDK. Gói SPM khai `platforms: [.iOS(.v17)]` và xcframework build với deployment target iOS 17, nên app có deployment target thấp hơn sẽ **không** thêm được SDK (không có cách hạ ngưỡng ở phía app). Chỉ iOS (device arm64 + simulator arm64) |
 | **Điểm vào** | `CTLTrackingAds.shared` (một instance duy nhất) |
@@ -24,7 +24,7 @@ Repo SDK: **https://github.com/CanThaiLinh/CTLTrackingAdsV2**
 
 1. Mở project app, chọn `File ▸ Add Package Dependencies…`
 2. Dán `https://github.com/CanThaiLinh/CTLTrackingAdsV2` vào ô tìm kiếm.
-3. **Dependency Rule**: `Up to Next Major Version`, bắt đầu từ `1.2.0`.
+3. **Dependency Rule**: `Up to Next Major Version`, bắt đầu từ `1.2.1`.
 4. `Add Package` → tick product **`CTLTrackingAdsV2`** → chọn target app → `Add Package`.
 5. Kiểm tra: trong code app, `import CTLTrackingAdsV2` biên dịch được.
 
@@ -38,7 +38,7 @@ let package = Package(
     name: "MyApp",
     platforms: [.iOS(.v17)],
     dependencies: [
-        .package(url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2", from: "1.2.0"),
+        .package(url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2", from: "1.2.1"),
     ],
     targets: [
         .target(name: "MyApp", dependencies: [
@@ -350,7 +350,8 @@ Context (thiết bị + user) đi kèm từng event: SDK gom các event có **c�
 - Một lần chỉ có một task gửi; trigger đến lúc đang gửi được hoãn đến khi xong. Mỗi task tối đa 200 event (`maxBatchSize`).
 - Mọi mã **HTTP 2xx** (200, 201, 202, 204…) là thành công. 5xx / 429 / lỗi mạng khi vẫn online → retry theo exponential backoff 2s→32s (trần 60s, jitter ±20%, 429 theo `Retry-After`), tối đa 5 retry mỗi chu kỳ rồi giữ event lại offline queue (2.000 event / 7 ngày). 4xx khác 429 (400, 401, 403, 413…) → bỏ batch ngay.
 - **Không có mạng thì không gửi**; event nằm yên trong SQLite và gửi khi có mạng lại. Không mất khi app bị kill.
-- **SDK không migrate database nội bộ.** Khi cấu trúc bảng của SDK khác với file đang có trên máy (cập nhật app lên bản SDK đổi cấu trúc, hoặc người dùng hạ phiên bản app), SDK tạo lại bảng và các event **chưa gửi** còn trong máy bị bỏ; event phát sinh sau đó được lưu và gửi bình thường.
+- **SDK không migrate database nội bộ.** Khi cấu trúc bảng của SDK khác với file đang có trên máy (cập nhật app lên bản SDK đổi cấu trúc, hoặc người dùng hạ phiên bản app), SDK tạo lại bảng và các event **chưa gửi** còn trong máy bị bỏ; event phát sinh sau đó được lưu và gửi bình thường. Từ `1.2.1`, SDK ghi một dòng mức error vào unified log (kèm số event bị bỏ) kể cả khi `isLoggingEnabled = false`.
+- **Redirect (từ `1.2.1`)**: SDK chỉ đi theo redirect **cùng origin** (cùng scheme, host và port). Redirect sang origin khác, kể cả `https` → `http`, bị từ chối: batch không bị gửi lại sang host đó, lần gửi tính là lỗi tạm và được retry như 5xx. Khi đổi domain server, hãy cập nhật `config.url` thay vì dựa vào redirect. Request lấy IP public (`ipResolution = .publicIP`) theo cùng quy tắc.
 - App xuống **background**: SDK flush event đang chờ (nếu có mạng), hoàn tất task đang gửi dở rồi tạm dừng; quay lại foreground thì chạy tiếp.
 
 ### 3.4. Các hàm khác
@@ -397,7 +398,7 @@ Mọi giá trị đều có mặc định; `CTLTrackingConfig()` không truyền
 | `carrier` | `nil` | Tên nhà mạng (SDK không tự lấy vì `CTCarrier` đã deprecated) |
 | `ip` | `nil` | IP do app cung cấp; có giá trị thì luôn dùng, SDK không tự lấy |
 | `ipResolution` | `.disabled` | Cách SDK tự lấy IP khi `ip == nil`. `.disabled` (mặc định): không tự lấy, SDK **không gọi dịch vụ nào bên ngoài**. `.localInterface`: IP của interface mạng, không request. `.publicIP`: hỏi dịch vụ do **app tự chỉ định** ở `publicIPServiceURL`, **phát sinh request GET** tới đó (chỉ bật khi đã thẩm định và whitelist domain đó); chưa đặt `publicIPServiceURL` thì không gọi gì |
-| `publicIPServiceURL` | `nil` (từ `1.2.1`) | Dịch vụ trả IP public dạng text, **do app tự cấu hình**. Chỉ được gọi khi `ipResolution = .publicIP`; SDK đọc tối đa 64 byte và bỏ kết quả là IP private/loopback. Từ `1.2.1` SDK không có dịch vụ mặc định và không nhúng địa chỉ bên thứ ba nào: để `nil` thì `.publicIP` không gọi gì. Bản `1.2.0` còn một dịch vụ bên thứ ba mặc định: với bản đó, đã bật `.publicIP` thì **luôn tự đặt** `publicIPServiceURL` |
+| `publicIPServiceURL` | `nil` | Dịch vụ trả IP public dạng text, **do app tự cấu hình**. Chỉ được gọi khi `ipResolution = .publicIP`; SDK đọc tối đa 64 byte và bỏ kết quả là IP private/loopback. Từ `1.2.1` SDK không có dịch vụ mặc định và không nhúng địa chỉ bên thứ ba nào: để `nil` thì `.publicIP` không gọi gì. Bản `1.2.0` còn một dịch vụ bên thứ ba mặc định: với bản đó, đã bật `.publicIP` thì **luôn tự đặt** `publicIPServiceURL` |
 | **Log** | | |
 | `isLoggingEnabled` | `false` | Bật log, mọi dòng có tiền tố `[CTLTrackingAdsLog]` |
 
