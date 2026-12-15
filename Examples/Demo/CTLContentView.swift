@@ -45,6 +45,11 @@ struct CTLContentView: View {
                     Picker("SDK tự lấy IP", selection: $model.ipMode) {
                         ForEach(CTLDemoViewModel.IPModeOption.allCases) { Text($0.rawValue).tag($0) }
                     }
+                    if model.ipMode == .publicIP {
+                        TextField("URL dịch vụ IP public (app tự cấu hình)", text: $model.publicIPServiceURL)
+                            .textInputAutocapitalization(.never).autocorrectionDisabled()
+                            .keyboardType(.URL)
+                    }
                 }
                 Section("Điều khiển SDK") {
                     if model.isStarted {

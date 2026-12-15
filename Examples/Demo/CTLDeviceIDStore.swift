@@ -44,17 +44,22 @@ enum CTLDeviceIDStore {
     /// Keychain trống nhưng marker đã có (Keychain từng ghi lỗi, hoặc đã `delete()`) thì KHÔNG coi là lần đầu mở app,
     /// để lỗi Keychain không làm `isFirstOpen = true` lặp lại ở mọi lần mở.
     /// - Parameter write: ghi Keychain, trả `true` khi thành công. Chỉ đổi trong test.
+    /// - Parameter currentIDFV: IDFV hiện tại của hệ thống. Chỉ đổi trong test.
     @MainActor
     static func resolve(
-        defaults: UserDefaults = .standard, write: (String) -> Bool = { save($0) }
+        defaults: UserDefaults = .standard,
+        currentIDFV: @MainActor () -> String? = { UIDevice.current.identifierForVendor?.uuidString },
+        write: (String) -> Bool = { save($0) }
     ) -> Resolution {
         let hadLaunched = defaults.bool(forKey: launchMarkerKey)
         defer { defaults.set(true, forKey: launchMarkerKey) }
         if let saved = read() {
+            unsaved.set(nil)
             return Resolution(deviceID: saved, isFirstOpen: false, isReinstall: !hadLaunched)
         }
-        let value = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
+        let value = unsaved.value ?? currentIDFV() ?? UUID().uuidString
         let persisted = write(value)
+        unsaved.set(persisted ? nil : value)
         return Resolution(deviceID: value, isFirstOpen: !hadLaunched, isReinstall: false, isPersisted: persisted)
     }
 
@@ -63,8 +68,9 @@ enum CTLDeviceIDStore {
     @MainActor
     static func persistentIDFV() -> String {
         if let saved = read() { return saved }
-        let value = UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
-        save(value)
+        let value = unsaved.value ?? UIDevice.current.identifierForVendor?.uuidString ?? UUID().uuidString
+        // Ghi lỗi (`save` đã log OSStatus): giữ giá trị trong bộ nhớ để các lần gọi sau trong lần chạy này không đổi.
+        unsaved.set(save(value) ? nil : value)
         return value
     }
 
@@ -76,8 +82,17 @@ enum CTLDeviceIDStore {
 
     /// Xoá giá trị đã lưu (ví dụ khi người dùng đăng xuất và bạn muốn cấp định danh mới).
     static func delete() {
+        unsaved.set(nil)
         SecItemDelete(baseQuery as CFDictionary)
     }
+
+    private final class UnsavedValue: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stored: String?
+        var value: String? { lock.withLock { stored } }
+        func set(_ newValue: String?) { lock.withLock { stored = newValue } }
+    }
+    private static let unsaved = UnsavedValue()
 
     // MARK: - Keychain
 

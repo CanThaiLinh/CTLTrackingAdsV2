@@ -30,14 +30,17 @@ final class CTLDemoViewModel: ObservableObject {
     @Published var hostIP = ""
     /// Mặc định không tự lấy IP (giống mặc định của SDK): Demo không gọi dịch vụ bên thứ ba nếu chưa chọn "IP public".
     @Published var ipMode: IPModeOption = .disabled
+    /// URL dịch vụ trả IP public do APP HOST tự chọn (chỉ dùng khi chọn "IP public"). SDK không có dịch vụ mặc định:
+    /// để trống thì chế độ "IP public" không gọi gì.
+    @Published var publicIPServiceURL = ""
     /// Tự start SDK khi mở app (để `app_open` / `resume_app` được gửi). Tắt nếu muốn chỉnh cấu hình rồi bấm Start.
     /// Chỉ có hiệu lực khi URL không phải production (xem `isProductionURL`).
     @Published var autoStartSDK = true
 
     static let mockServerURL = "http://localhost:8080/aptklin"
-    /// Host production của app (điền host thật của bạn). Demo cảnh báo và không tự start khi trỏ vào đây hoặc để trống URL
-    /// (= URL mặc định của SDK, cũng là production).
-    static let productionHosts: Set<String> = []
+    /// Host production (thêm host thật của bạn nếu có server riêng). Demo cảnh báo và không tự start khi trỏ vào đây hoặc
+    /// để trống URL (= URL mặc định của SDK, cũng là production).
+    static let productionHosts: Set<String> = ["lg.lotus.vn", "lg1.logging.admicro.vn"]
 
     /// `true` nếu URL đang cấu hình sẽ gửi lên production (để trống = URL mặc định của SDK, cũng là production).
     var isProductionURL: Bool {
@@ -96,6 +99,11 @@ final class CTLDemoViewModel: ObservableObject {
         config.httpHeaders = CTLBatchBuilderFactory.contentType // server yêu cầu application/octet-stream, không gzip
         config.ip = hostIP.isEmpty ? nil : hostIP             // nil → SDK tự lấy theo ipResolution
         config.ipResolution = ipMode.sdkValue
+        if let ipService = URL(string: publicIPServiceURL.trimmingCharacters(in: .whitespaces)), ipService.host != nil {
+            config.publicIPServiceURL = ipService          // dịch vụ IP do app host tự chỉ định
+        } else if ipMode == .publicIP {
+            appendLog("⚠️ Chọn \"IP public\" nhưng chưa nhập URL dịch vụ IP: SDK sẽ không lấy IP.")
+        }
 
         CTLTrackingAds.shared.logHandler = { [weak self] line in
             Task { @MainActor in self?.appendLog(line) }
@@ -119,6 +127,10 @@ final class CTLDemoViewModel: ObservableObject {
         let launch = CTLDeviceIDStore.resolve()
         launchInfo = launch
         deviceID = launch.deviceID
+        if !launch.isPersisted {
+            // Keychain ghi lỗi: deviceID lần này chưa được lưu, lần mở sau có thể khác. App thật nên gửi lên hệ thống giám sát.
+            appendLog("⚠️ Không lưu được deviceID vào Keychain (xem OSStatus trong Console): deviceID có thể đổi ở lần mở sau.")
+        }
         CTLAppEnvironment.prefetchAdServicesToken()
 
         // Kịch bản tự động cũ (basic, retry, …) đếm chính xác số event nên không được có thêm app_open.
