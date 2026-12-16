@@ -9,7 +9,7 @@
 | | |
 |---|---|
 | **Tên SDK** | **CTLTrackingAdsV2** (`import CTLTrackingAdsV2`) |
-| **Phiên bản hiện tại** | 1.2.1 |
+| **Phiên bản hiện tại** | 1.2.2 |
 | **Dạng phân phối** | `CTLTrackingAdsV2.xcframework` (binary, không có source), qua Swift Package Manager |
 | **Yêu cầu** | Swift, **iOS 17.0+**, Xcode hỗ trợ iOS 17 SDK. Gói SPM khai `platforms: [.iOS(.v17)]` và xcframework build với deployment target iOS 17, nên app có deployment target thấp hơn sẽ **không** thêm được SDK (không có cách hạ ngưỡng ở phía app). Chỉ iOS (device arm64 + simulator arm64) |
 | **Điểm vào** | `CTLTrackingAds.shared` (một instance duy nhất) |
@@ -24,7 +24,7 @@ Repo SDK: **https://github.com/CanThaiLinh/CTLTrackingAdsV2**
 
 1. Mở project app, chọn `File ▸ Add Package Dependencies…`
 2. Dán `https://github.com/CanThaiLinh/CTLTrackingAdsV2` vào ô tìm kiếm.
-3. **Dependency Rule**: `Up to Next Major Version`, bắt đầu từ `1.2.1`.
+3. **Dependency Rule**: `Up to Next Major Version`, bắt đầu từ `1.2.2`.
 4. `Add Package` → tick product **`CTLTrackingAdsV2`** → chọn target app → `Add Package`.
 5. Kiểm tra: trong code app, `import CTLTrackingAdsV2` biên dịch được.
 
@@ -38,7 +38,7 @@ let package = Package(
     name: "MyApp",
     platforms: [.iOS(.v17)],
     dependencies: [
-        .package(url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2", from: "1.2.1"),
+        .package(url: "https://github.com/CanThaiLinh/CTLTrackingAdsV2", from: "1.2.2"),
     ],
     targets: [
         .target(name: "MyApp", dependencies: [
@@ -50,7 +50,9 @@ let package = Package(
 
 ### Lưu ý khi cài
 
-- **Chỉ dùng SDK từ `1.2.0` trở lên.** Bản `1.0.0`, `1.0.1`, `1.1.0`, `1.1.1` là version cũ, đã deprecated và không còn được hỗ trợ. Riêng `1.0.0` / `1.0.1`: URL mặc định của hai bản này là `http://` (không mã hoá), nên deviceID, IP, nhà mạng và event có thể bị đọc hoặc sửa trên đường truyền. Nếu `Package.swift` / `Package.resolved` đang ghim bản dưới `1.2.0`, nâng lên bản mới nhất.
+- **Chỉ dùng SDK từ `1.2.2` trở lên.** Mọi bản dưới `1.2.2` (`1.0.0`, `1.0.1`, `1.1.0`, `1.1.1`, `1.2.0`, `1.2.1`) đã deprecated và không còn được hỗ trợ. Riêng `1.0.0` / `1.0.1`: URL mặc định của hai bản này là `http://` (không mã hoá), nên deviceID, IP, nhà mạng và event có thể bị đọc hoặc sửa trên đường truyền. Nếu `Package.swift` / `Package.resolved` đang ghim bản dưới `1.2.2`, nâng lên bản mới nhất.
+
+- **Nâng lên `1.2.2`: SDK chỉ gửi qua `https://`.** Nếu `config.url` đang là `http://` (không phải `localhost`/`127.0.0.1`), SDK sẽ không gửi và giữ event trong queue. Đổi URL sang `https://`; chỉ môi trường dev mới bật `config.allowsInsecureHTTP = true`.
 
 - SDK **không phụ thuộc thư viện protobuf nào**. Gói SPM có khai báo `swift-protobuf` (từ `1.42.1`) chỉ để app có sẵn runtime cho file `AppInstall.pb.swift` trong `Examples/` (mục 2.1). Không dùng bản thấp hơn `1.42.0`: các bản đó dính lỗi GHSA-pqw5-vq4g-q5x4 (giải mã chậm bậc hai với input cố ý lặp trường). Nên thêm `swift-protobuf` **trực tiếp** vào target app để tự quản lý phiên bản.
 
@@ -224,6 +226,8 @@ SDK đóng gói sẵn file `PrivacyInfo.xcprivacy` (Xcode gom vào Privacy Repor
 Manifest của SDK: `NSPrivacyTracking = false`, không có tracking domain, không dùng API thuộc nhóm "required reason". **Có tracking hay không do app quyết định** (dùng IDFA hay IDFV), nên SDK không tự bật cờ tracking để không gắn tracking oan cho những app chỉ dùng IDFV.
 
 > Tờ khai không tracking chỉ đúng khi phía server không ghép `deviceID` + IP + thuộc tính thiết bị với dữ liệu của bên khác cho mục đích quảng cáo; chủ sản phẩm và pháp lý của app cần xác nhận điều này với bên vận hành server.
+>
+> SDK không phân biệt được IDFA với IDFV (cùng là UUID). SDK chỉ chặn được một trường hợp: `deviceID` là IDFA toàn số 0 (ATT bị từ chối) thì bị bỏ qua và ghi log lỗi. Việc truyền đúng IDFV là trách nhiệm của app.
 
 #### c) App phải làm gì theo lựa chọn `deviceID`
 
@@ -350,8 +354,10 @@ Context (thiết bị + user) đi kèm từng event: SDK gom các event có **c�
 - Một lần chỉ có một task gửi; trigger đến lúc đang gửi được hoãn đến khi xong. Mỗi task tối đa 200 event (`maxBatchSize`).
 - Mọi mã **HTTP 2xx** (200, 201, 202, 204…) là thành công. 5xx / 429 / lỗi mạng khi vẫn online → retry theo exponential backoff 2s→32s (trần 60s, jitter ±20%, 429 theo `Retry-After`), tối đa 5 retry mỗi chu kỳ rồi giữ event lại offline queue (2.000 event / 7 ngày). 4xx khác 429 (400, 401, 403, 413…) → bỏ batch ngay.
 - **Không có mạng thì không gửi**; event nằm yên trong SQLite và gửi khi có mạng lại. Không mất khi app bị kill.
-- **SDK không migrate database nội bộ.** Khi cấu trúc bảng của SDK khác với file đang có trên máy (cập nhật app lên bản SDK đổi cấu trúc, hoặc người dùng hạ phiên bản app), SDK tạo lại bảng và các event **chưa gửi** còn trong máy bị bỏ; event phát sinh sau đó được lưu và gửi bình thường. Từ `1.2.1`, SDK ghi một dòng mức error vào unified log (kèm số event bị bỏ) kể cả khi `isLoggingEnabled = false`.
-- **Redirect (từ `1.2.1`)**: SDK chỉ đi theo redirect **cùng origin** (cùng scheme, host và port). Redirect sang origin khác, kể cả `https` → `http`, bị từ chối: batch không bị gửi lại sang host đó, lần gửi tính là lỗi tạm và được retry như 5xx. Khi đổi domain server, hãy cập nhật `config.url` thay vì dựa vào redirect. Request lấy IP public (`ipResolution = .publicIP`) theo cùng quy tắc.
+- **Database nội bộ**: nâng cấp SDK có đổi cấu trúc bảng thì SDK **migrate** và giữ event chưa gửi. Người dùng hạ phiên bản app (database do SDK mới hơn tạo) mà cấu trúc vẫn đọc được thì SDK cũ dùng tiếp, không mất event. Chỉ khi cấu trúc bảng không đọc được (ví dụ database của `1.0.x`) SDK mới tạo lại bảng và bỏ event chưa gửi: SDK ghi một dòng mức error vào unified log và báo qua `onEventsDropped` (`.databaseReset`). SDK không backup file database cũ (bản sao sẽ giữ dữ liệu quá 7 ngày và `clearUserEvent` không xoá được).
+- **Chỉ gửi qua HTTPS**: URL không phải `https://` (kể cả `config.url` lẫn `publicIPServiceURL`) thì SDK **không gửi**, event nằm lại offline queue và SDK ghi log lỗi. Ngoại lệ: host loopback (`localhost`, `127.0.0.1`, `::1`) cho mock server trên máy. Môi trường dev cần `http://` trong LAN thì bật `config.allowsInsecureHTTP = true` (và tự khai ATS exception); không bật ở bản phát hành.
+- **`batchBuilder` lỗi**: SDK dựng thử từng event để cô lập event hỏng; event hỏng được giữ lại và thử lại ở các lần gửi sau (cách nhau ít nhất `timeInterval`), chỉ bị bỏ sau 3 lần lỗi (`.unbuildable`). Nhóm event chỉ lỗi khi gộp chung (ví dụ builder giới hạn kích thước) được chia nhỏ, không bỏ event nào.
+- **Redirect**: SDK chỉ đi theo redirect **cùng origin** (cùng scheme, host và port). Redirect sang origin khác, kể cả `https` → `http`, bị từ chối: batch không bị gửi lại sang host đó, lần gửi tính là lỗi tạm và được retry như 5xx. Khi đổi domain server, hãy cập nhật `config.url` thay vì dựa vào redirect. Request lấy IP public (`ipResolution = .publicIP`) theo cùng quy tắc.
 - App xuống **background**: SDK flush event đang chờ (nếu có mạng), hoàn tất task đang gửi dở rồi tạm dừng; quay lại foreground thì chạy tiếp.
 
 ### 3.4. Các hàm khác
@@ -363,6 +369,9 @@ CTLTrackingAds.shared.setIP("1.2.3.4")                // IP do app cung cấp (n
 CTLTrackingAds.shared.updateConfig(newConfig)         // đổi cấu hình khi đang chạy
 CTLTrackingAds.shared.pendingEventCount { print($0) } // số event đang chờ (debug)
 CTLTrackingAds.shared.logHandler = { print($0) }      // nhận từng dòng log (cần isLoggingEnabled)
+CTLTrackingAds.shared.onEventsDropped = { report in   // SDK bỏ event: lý do + số lượng (gán TRƯỚC start)
+    Analytics.log("tracking_drop", ["reason": "\(report.reason)", "count": report.count])
+}
 CTLTrackingAds.shared.stop()                          // dừng hẳn; event chưa gửi vẫn còn trong database
 
 // Xoá toàn bộ dữ liệu đang lưu (đăng xuất / người dùng yêu cầu xoá dữ liệu)
@@ -372,6 +381,21 @@ CTLTrackingAds.shared.clearUserEvent { result in
 ```
 
 `clearUserEvent` xoá database và list event đang chờ (ghi đè nội dung, không còn đọc lại được từ file) và huỷ request đang gửi dở. Dữ liệu **đã gửi lên server** thì SDK không thu hồi được.
+
+#### `onEventsDropped`: biết khi nào SDK bỏ event
+
+Gán **trước** `start(with:)` (database phải tạo lại bảng được phát hiện ngay trong `start`). Callback chạy trên queue riêng của SDK (không phải main, gọi lại SDK trong callback không bị deadlock), không phụ thuộc `isLoggingEnabled`, và chỉ chứa lý do + số lượng + `schemaVersion`, **không** chứa nội dung event. `clearUserEvent` và gửi thành công không được báo.
+
+| `CTLDropReason` | Khi nào |
+|---|---|
+| `.databaseReset(storedVersion:)` | Lúc `start`: cấu trúc bảng trong database không đọc được, phải tạo lại |
+| `.notStarted` | `track` khi SDK chưa `start` / đã `stop` |
+| `.trackFailed` | Closure `build` throw, trả byte không phải protobuf, hoặc ghi database lỗi |
+| `.malformedPayload` / `.missingContext` | Dữ liệu trong database bị hỏng |
+| `.unbuildable` | `batchBuilder` không dựng được event sau 3 lần thử |
+| `.rejectedByServer(statusCode:)` | Server trả 4xx (khác 429) |
+| `.retryLimitExceeded` | Quá `maxRetryCount` (chỉ khi app đặt số dương) |
+| `.expired` / `.storageFull` | Quá `maxEventAge` / vượt `maxStoredEvents` |
 
 ---
 
@@ -383,7 +407,8 @@ Mọi giá trị đều có mặc định; `CTLTrackingConfig()` không truyền
 |---|---|---|
 | **Server** | | |
 | `url: URL?` | `nil` → URL mặc định của SDK | URL server nhận log (POST body protobuf). URL mặc định là server **production**: khi thử nghiệm phải truyền URL server thử (mục 3.1) |
-| `isServerDebugEnabled` | `false` | `true`: thêm `?debug=true` vào URL (hoặc `&debug=true` nếu URL đã có query); server trả response debug để log. Tắt ở bản phát hành |
+| `isServerDebugEnabled` | `false` | `true`: thêm `?debug=true` vào URL (hoặc `&debug=true` nếu URL đã có query); server trả response debug để log. `false`: SDK **xoá** mọi query `debug` khỏi URL, kể cả khi app tự viết vào `url`. Tắt ở bản phát hành |
+| `allowsInsecureHTTP` | `false` | Cho phép gửi qua `http://` (áp dụng cho `url` và `publicIPServiceURL`). Mặc định chỉ `https://` (và host loopback) được dùng; URL khác thì SDK không gửi, event nằm lại queue. Chỉ bật cho môi trường dev |
 | `requestTimeout` | `30` (giây) | Timeout mỗi request |
 | `httpHeaders` | `[:]` | Header bổ sung. SDK không tự set `Content-Type` |
 | **Cơ chế gửi** | | |
@@ -394,15 +419,15 @@ Mọi giá trị đều có mặc định; `CTLTrackingConfig()` không truyền
 | `maxStoredEvents` | `2_000` | Giới hạn offline queue; vượt thì xoá event cũ nhất (FIFO) |
 | `maxEventAge` | `604_800` (7 ngày, giây) | Tuổi tối đa của event trong queue; `<= 0` = không giới hạn |
 | **Thông tin do app cung cấp** | | |
-| `deviceID` | `nil` | IDFV lưu Keychain (có thể cập nhật sau bằng `setDeviceID`). Không đặt IDFA ở đây, xem mục 2.2 |
+| `deviceID` | `nil` | IDFV lưu Keychain (có thể cập nhật sau bằng `setDeviceID`). Không đặt IDFA ở đây, xem mục 2.2. IDFA toàn số 0 (`00000000-…`, ATT bị từ chối) bị SDK bỏ qua và ghi log lỗi |
 | `carrier` | `nil` | Tên nhà mạng (SDK không tự lấy vì `CTCarrier` đã deprecated) |
 | `ip` | `nil` | IP do app cung cấp; có giá trị thì luôn dùng, SDK không tự lấy |
 | `ipResolution` | `.disabled` | Cách SDK tự lấy IP khi `ip == nil`. `.disabled` (mặc định): không tự lấy, SDK **không gọi dịch vụ nào bên ngoài**. `.localInterface`: IP của interface mạng, không request. `.publicIP`: hỏi dịch vụ do **app tự chỉ định** ở `publicIPServiceURL`, **phát sinh request GET** tới đó (chỉ bật khi đã thẩm định và whitelist domain đó); chưa đặt `publicIPServiceURL` thì không gọi gì |
-| `publicIPServiceURL` | `nil` | Dịch vụ trả IP public dạng text, **do app tự cấu hình**. Chỉ được gọi khi `ipResolution = .publicIP`; SDK đọc tối đa 64 byte và bỏ kết quả là IP private/loopback. Từ `1.2.1` SDK không có dịch vụ mặc định và không nhúng địa chỉ bên thứ ba nào: để `nil` thì `.publicIP` không gọi gì. Bản `1.2.0` còn một dịch vụ bên thứ ba mặc định: với bản đó, đã bật `.publicIP` thì **luôn tự đặt** `publicIPServiceURL` |
+| `publicIPServiceURL` | `nil` | Dịch vụ trả IP public dạng text, **do app tự cấu hình**. Chỉ được gọi khi `ipResolution = .publicIP`; SDK đọc tối đa 64 byte và bỏ kết quả là IP private/loopback. SDK không có dịch vụ mặc định và không nhúng địa chỉ bên thứ ba nào: để `nil` thì `.publicIP` không gọi gì |
 | **Log** | | |
 | `isLoggingEnabled` | `false` | Bật log, mọi dòng có tiền tố `[CTLTrackingAdsLog]` |
 
-Hằng số: `CTLTrackingConfig.defaultNumberLimit` (20), `defaultTimeInterval` (15), `defaultMaxRetryCount` (-1), `unlimitedRetryCount` (-1), `defaultMaxBatchSize` (200), `defaultMaxStoredEvents` (2.000), `defaultMaxEventAge` (7 ngày), `defaultRequestTimeout` (30). Hằng `defaultPublicIPServiceURL` bị **xoá** từ `1.2.1`: không dùng trong code của app.
+Hằng số: `CTLTrackingConfig.defaultNumberLimit` (20), `defaultTimeInterval` (15), `defaultMaxRetryCount` (-1), `unlimitedRetryCount` (-1), `defaultMaxBatchSize` (200), `defaultMaxStoredEvents` (2.000), `defaultMaxEventAge` (7 ngày), `defaultRequestTimeout` (30). Hằng `defaultPublicIPServiceURL` đã bị **xoá**: không dùng trong code của app.
 
 ### Ví dụ config đầy đủ
 
@@ -541,6 +566,7 @@ Lưu ý: `pasteboardClickId` để rỗng vì đọc `UIPasteboard` làm iOS 16+
 | `cannot find type 'CTLTrackingEvent'` | Chưa thêm file `Examples/Demo/Generated/AppInstall.pb.swift` vào target app |
 | `No such module 'SwiftProtobuf'` hoặc lỗi biên dịch ở `AppInstall.pb.swift` về phiên bản | Chưa thêm package `swift-protobuf` vào target app, hoặc phiên bản cũ hơn `1.42.1`. Thêm/nâng phiên bản |
 | Không có request nào ra server, log báo `Bỏ qua event vì SDK chưa start` | Gọi `track` trước `start(with:)` |
+| Không có request nào ra server, unified log báo `URL gửi không phải https` | `config.url` là `http://`: đổi sang `https://`, hoặc (chỉ môi trường dev) bật `allowsInsecureHTTP` |
 | Log `Gửi THẤT BẠI … server trả HTTP …` | Chỉ mã HTTP **2xx** là thành công. 5xx / 429 được retry, 4xx khác 429 làm batch bị bỏ ngay (mục 3.3): kiểm tra mã server trả về |
 | `device_id` rỗng trong context | Chưa gọi `setDeviceID` / chưa truyền `config.deviceID` (IDFV) |
 | Server trả 400 / không có event nào lên server | Kiểm tra `Content-Type` (cần `application/octet-stream`), body `LogBatch` có event, không gzip; bật `isServerDebugEnabled` để xem server giải mã gì |

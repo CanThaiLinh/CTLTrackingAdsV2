@@ -84,6 +84,11 @@ final class CTLDemoViewModel: ObservableObject {
                 return
             }
             config.url = url
+            // App demo là công cụ dev: cho phép mock server
+            if url.scheme?.lowercased() == "http" {
+                config.allowsInsecureHTTP = true
+                appendLog("⚠️ URL http:// (không mã hoá): chỉ dùng cho mock server khi dev")
+            }
         }
         if isProductionURL {
             appendLog("⚠️ Đang gửi lên server PRODUCTION. Dữ liệu demo sẽ lẫn vào dữ liệu thật.")

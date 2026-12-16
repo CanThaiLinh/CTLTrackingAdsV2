@@ -9,7 +9,8 @@ options:
 
 packages:
   # Package SPM ở thư mục gốc repo này (binary xcframework tải từ GitHub Release theo Package.swift).
-  # App thật thì dùng URL: https://github.com/CanThaiLinh/CTLTrackingAdsV2, from: "1.2.0".
+  # App thật thì dùng URL: https://github.com/CanThaiLinh/CTLTrackingAdsV2, from: "1.2.2".
+  # Mọi bản dưới 1.2.2 đã deprecated: không ghim bản cũ hơn.
   CTLTrackingAdsV2:
     path: ..
   # App host tự dùng swift-protobuf cho Demo/Generated/AppInstall.pb.swift (SDK không phụ thuộc nó).
@@ -56,7 +57,7 @@ targets:
         DEVELOPMENT_TEAM: ""
         GENERATE_INFOPLIST_FILE: NO
         CURRENT_PROJECT_VERSION: "1"
-        MARKETING_VERSION: "1.2.0"
+        MARKETING_VERSION: "1.2.2"
     dependencies:
       - package: CTLTrackingAdsV2
         product: CTLTrackingAdsV2
